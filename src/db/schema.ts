@@ -68,6 +68,9 @@ export const orders = sqliteTable("orders", {
   status: text("status", { enum: STATUSES }).notNull().default("Lead"),
   notes: text("notes"),
   source: text("source", { enum: ORDER_SOURCES }).notNull(),
+  contactName: text("contact_name"),
+  contactPhone: text("contact_phone"),
+  contactEmail: text("contact_email"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
@@ -88,9 +91,11 @@ export const events = sqliteTable("events", {
     .notNull()
     .references(() => eventContent.id),
   durationMinutes: integer("duration_minutes").notNull(),
+  venue: text("venue"),
   priceExclVat: real("price_excl_vat").notNull(),
   priceInclVat: real("price_incl_vat").notNull(),
   calendarEventId: text("calendar_event_id"),
+  calendarTravelEventId: text("calendar_travel_event_id"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });

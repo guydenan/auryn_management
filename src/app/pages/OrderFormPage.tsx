@@ -17,6 +17,7 @@ type EventFormRow = {
   eventType: (typeof EVENT_TYPES)[number];
   contentId: number;
   durationMinutes: number;
+  venue: string;
   priceExclVat: number;
 };
 
@@ -26,6 +27,9 @@ type OrderFormValues = {
   status: Status;
   notes: string;
   source: (typeof ORDER_SOURCES)[number];
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
   events: EventFormRow[];
 };
 
@@ -39,6 +43,7 @@ const emptyEvent: EventFormRow = {
   eventType: "Talk",
   contentId: 0,
   durationMinutes: 60,
+  venue: "",
   priceExclVat: 0,
 };
 
@@ -55,7 +60,17 @@ export default function OrderFormPage() {
   const [loading, setLoading] = useState(!isNew);
 
   const { register, control, handleSubmit, reset, watch } = useForm<OrderFormValues>({
-    defaultValues: { customerId: 0, name: "", status: "Lead", notes: "", source: "Direct", events: [emptyEvent] },
+    defaultValues: {
+      customerId: 0,
+      name: "",
+      status: "Lead",
+      notes: "",
+      source: "Direct",
+      contactName: "",
+      contactPhone: "",
+      contactEmail: "",
+      events: [emptyEvent],
+    },
   });
   const { fields, append, remove } = useFieldArray({ control, name: "events" });
   const watchedEvents = watch("events");
@@ -75,6 +90,9 @@ export default function OrderFormPage() {
         status: order.status,
         notes: order.notes ?? "",
         source: order.source,
+        contactName: order.contactName ?? "",
+        contactPhone: order.contactPhone ?? "",
+        contactEmail: order.contactEmail ?? "",
         events: order.events.map((e) => ({
           id: e.id,
           name: e.name,
@@ -86,6 +104,7 @@ export default function OrderFormPage() {
           eventType: e.eventType,
           contentId: e.contentId,
           durationMinutes: e.durationMinutes,
+          venue: e.venue ?? "",
           priceExclVat: e.priceExclVat,
         })),
       });
@@ -103,6 +122,9 @@ export default function OrderFormPage() {
       status: values.status,
       notes: values.notes || null,
       source: values.source,
+      contactName: values.contactName || null,
+      contactPhone: values.contactPhone || null,
+      contactEmail: values.contactEmail || null,
       events: values.events.map((e) => ({
         ...(e.id ? { id: e.id } : {}),
         name: e.name,
@@ -114,6 +136,7 @@ export default function OrderFormPage() {
         eventType: e.eventType,
         contentId: Number(e.contentId),
         durationMinutes: Number(e.durationMinutes),
+        venue: e.venue || null,
         priceExclVat: Number(e.priceExclVat),
       })),
     };
@@ -204,6 +227,22 @@ export default function OrderFormPage() {
           </label>
         </div>
 
+        <h2>Contact person</h2>
+        <div className="card form-grid">
+          <label>
+            Name
+            <input {...register("contactName")} />
+          </label>
+          <label>
+            Phone
+            <input {...register("contactPhone")} />
+          </label>
+          <label>
+            Email
+            <input type="email" {...register("contactEmail")} />
+          </label>
+        </div>
+
         <div className="page-header">
           <h2>Events</h2>
           <button type="button" onClick={() => append(emptyEvent)}>
@@ -272,6 +311,10 @@ export default function OrderFormPage() {
               <label>
                 Duration (minutes) *
                 <input type="number" min={1} {...register(`events.${index}.durationMinutes`, { required: true, valueAsNumber: true })} />
+              </label>
+              <label>
+                Venue
+                <input {...register(`events.${index}.venue`)} placeholder="e.g. Beit Ariela, Tel Aviv" />
               </label>
               <label>
                 Price excl. VAT *

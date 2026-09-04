@@ -54,6 +54,7 @@ export type EventRow = {
   contentName?: string | null;
   contentLanguage?: Language | null;
   durationMinutes: number;
+  venue?: string | null;
   priceExclVat: number;
   priceInclVat: number;
 };
@@ -81,6 +82,9 @@ export type OrderListItem = {
   status: Status;
   notes?: string | null;
   source: OrderSource;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
   createdAt: string;
   numberOfEvents: number;
   totalExclVat: number;

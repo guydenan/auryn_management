@@ -4,23 +4,10 @@ import { z } from "zod";
 import { getDb } from "../../db";
 import { orders, events, customers, eventContent, invoices, STATUSES, ORDER_SOURCES, EVENT_TYPES } from "../../db/schema";
 import { toInclVat } from "../lib/vat";
-import { createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from "../integrations/calendar";
+import { createEventCalendarLinks, syncEventCalendarLinks, deleteEventCalendarLinks } from "../lib/calendarSync";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
-
-async function createLinkedCalendarEvent(
-  env: AppEnv["Bindings"],
-  db: ReturnType<typeof getDb>,
-  event: { id: number; name: string; date: string; time: string; durationMinutes: number; notes: string | null }
-) {
-  try {
-    const calendarEventId = await createCalendarEvent(env, event);
-    await db.update(events).set({ calendarEventId }).where(eq(events.id, event.id));
-  } catch (err) {
-    console.error("Calendar sync (create) failed:", err);
-  }
-}
 
 const ORDER_AGGREGATES = sql<number>`(SELECT COUNT(*) FROM events e WHERE e.order_id = orders.id)`.as("number_of_events");
 const TOTAL_EXCL = sql<number>`(SELECT COALESCE(SUM(e.price_excl_vat), 0) FROM events e WHERE e.order_id = orders.id)`.as("total_excl_vat");
@@ -63,6 +50,7 @@ const eventInputSchema = z.object({
   eventType: z.enum(EVENT_TYPES),
   contentId: z.number(),
   durationMinutes: z.number().positive(),
+  venue: z.string().optional().nullable(),
   priceExclVat: z.number().nonnegative(),
 });
 
@@ -72,6 +60,9 @@ const orderInputSchema = z.object({
   status: z.enum(STATUSES).default("Lead"),
   notes: z.string().optional().nullable(),
   source: z.enum(ORDER_SOURCES),
+  contactName: z.string().optional().nullable(),
+  contactPhone: z.string().optional().nullable(),
+  contactEmail: z.string().optional().nullable(),
   events: z.array(eventInputSchema).default([]),
 });
 
@@ -97,11 +88,12 @@ app.post("/", async (c) => {
         eventType: ev.eventType,
         contentId: ev.contentId,
         durationMinutes: ev.durationMinutes,
+        venue: ev.venue,
         priceExclVat: ev.priceExclVat,
         priceInclVat: toInclVat(ev.priceExclVat),
       })
       .returning();
-    await createLinkedCalendarEvent(c.env, db, inserted);
+    await createEventCalendarLinks(c.env, db, inserted);
   }
 
   return c.json({ id: order.id }, 201);
@@ -116,6 +108,9 @@ async function loadOrderDetail(db: ReturnType<typeof getDb>, id: number) {
       status: orders.status,
       notes: orders.notes,
       source: orders.source,
+      contactName: orders.contactName,
+      contactPhone: orders.contactPhone,
+      contactEmail: orders.contactEmail,
       createdAt: orders.createdAt,
       numberOfEvents: ORDER_AGGREGATES,
       totalExclVat: TOTAL_EXCL,
@@ -143,6 +138,7 @@ async function loadOrderDetail(db: ReturnType<typeof getDb>, id: number) {
       contentName: eventContent.name,
       contentLanguage: eventContent.language,
       durationMinutes: events.durationMinutes,
+      venue: events.venue,
       priceExclVat: events.priceExclVat,
       priceInclVat: events.priceInclVat,
     })
@@ -190,11 +186,7 @@ app.patch("/:id", async (c) => {
         : await db.delete(events).where(eq(events.orderId, id)).returning();
 
     for (const r of removed) {
-      try {
-        await deleteCalendarEvent(c.env, r.calendarEventId);
-      } catch (err) {
-        console.error("Calendar sync (delete) failed:", err);
-      }
+      await deleteEventCalendarLinks(c.env, r);
     }
 
     for (const ev of eventInputs) {
@@ -209,22 +201,20 @@ app.patch("/:id", async (c) => {
         eventType: ev.eventType,
         contentId: ev.contentId,
         durationMinutes: ev.durationMinutes,
+        venue: ev.venue,
         priceExclVat: ev.priceExclVat,
         priceInclVat: toInclVat(ev.priceExclVat),
         updatedAt: new Date().toISOString(),
       };
       if (ev.id) {
+        const [before] = await db.select().from(events).where(eq(events.id, ev.id)).limit(1);
         const [updated] = await db.update(events).set(values).where(eq(events.id, ev.id)).returning();
-        if (updated) {
-          try {
-            await updateCalendarEvent(c.env, updated.calendarEventId, updated);
-          } catch (err) {
-            console.error("Calendar sync (update) failed:", err);
-          }
+        if (before && updated) {
+          await syncEventCalendarLinks(c.env, db, before, updated);
         }
       } else {
         const [inserted] = await db.insert(events).values(values).returning();
-        await createLinkedCalendarEvent(c.env, db, inserted);
+        await createEventCalendarLinks(c.env, db, inserted);
       }
     }
   }
@@ -237,15 +227,14 @@ app.delete("/:id", async (c) => {
   const id = Number(c.req.param("id"));
   const db = getDb(c.env.DB);
 
-  const orderEvents = await db.select({ calendarEventId: events.calendarEventId }).from(events).where(eq(events.orderId, id));
+  const orderEvents = await db
+    .select({ calendarEventId: events.calendarEventId, calendarTravelEventId: events.calendarTravelEventId })
+    .from(events)
+    .where(eq(events.orderId, id));
   await db.delete(orders).where(eq(orders.id, id));
 
   for (const e of orderEvents) {
-    try {
-      await deleteCalendarEvent(c.env, e.calendarEventId);
-    } catch (err) {
-      console.error("Calendar sync (delete) failed:", err);
-    }
+    await deleteEventCalendarLinks(c.env, e);
   }
 
   return c.json({ ok: true });

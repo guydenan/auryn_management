@@ -6,6 +6,12 @@
  * Calendar entry — those only ever needed update/delete sync, never create.
  * Events created going forward get a real calendar event created for them
  * here, and are then kept in sync the same way as the legacy ones.
+ *
+ * Every event with transportMinutes > 0 also gets a second "travel" calendar
+ * event (driving to the venue), ending exactly when the real event starts.
+ * Orchestration (deciding when to create/update/delete which calendar
+ * events, and persisting the returned ids) lives in ../lib/calendarSync.ts;
+ * this file is just the Google API client.
  */
 
 const CALENDAR_TIMEZONE = "Asia/Jerusalem";
@@ -72,26 +78,41 @@ function addMinutesRfc3339(date: string, time: string, minutes: number): string 
   return `${end.getUTCFullYear()}-${pad(end.getUTCMonth() + 1)}-${pad(end.getUTCDate())}T${pad(end.getUTCHours())}:${pad(end.getUTCMinutes())}:00`;
 }
 
-export type SyncEventFields = {
-  name: string;
-  date: string;
-  time: string;
-  durationMinutes: number;
+/** Start/end for the real event. */
+export function computeEventTimes(date: string, time: string, durationMinutes: number): { start: string; end: string } {
+  return { start: toRfc3339Local(date, time), end: addMinutesRfc3339(date, time, durationMinutes) };
+}
+
+/** Start/end for the "drive to venue" event: starts transportMinutes before the real event, ends exactly when it starts. */
+export function computeTravelTimes(date: string, time: string, transportMinutes: number): { start: string; end: string } {
+  return { start: addMinutesRfc3339(date, time, -transportMinutes), end: toRfc3339Local(date, time) };
+}
+
+export type CalendarEventFields = {
+  summary: string;
+  location?: string | null;
   notes?: string | null;
+  start: string;
+  end: string;
 };
 
+function eventBody(fields: CalendarEventFields) {
+  return {
+    summary: fields.summary,
+    location: fields.location || undefined,
+    description: fields.notes || undefined,
+    start: { dateTime: fields.start, timeZone: CALENDAR_TIMEZONE },
+    end: { dateTime: fields.end, timeZone: CALENDAR_TIMEZONE },
+  };
+}
+
 /** Creates a new calendar event and returns its id. */
-export async function createCalendarEvent(env: GoogleCreds, event: SyncEventFields): Promise<string> {
+export async function createCalendarEvent(env: GoogleCreds, fields: CalendarEventFields): Promise<string> {
   const accessToken = await getAccessToken(env);
   const res = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({
-      summary: event.name,
-      description: event.notes || undefined,
-      start: { dateTime: toRfc3339Local(event.date, event.time), timeZone: CALENDAR_TIMEZONE },
-      end: { dateTime: addMinutesRfc3339(event.date, event.time, event.durationMinutes), timeZone: CALENDAR_TIMEZONE },
-    }),
+    body: JSON.stringify(eventBody(fields)),
   });
 
   if (!res.ok) {
@@ -104,11 +125,11 @@ export async function createCalendarEvent(env: GoogleCreds, event: SyncEventFiel
   return data.id;
 }
 
-/** Updates an existing linked calendar event's title/time. Does nothing if calendarEventId is null. */
+/** Updates an existing linked calendar event. Does nothing if calendarEventId is null. */
 export async function updateCalendarEvent(
   env: GoogleCreds,
   calendarEventId: string | null,
-  event: SyncEventFields
+  fields: CalendarEventFields
 ): Promise<void> {
   if (!calendarEventId) return;
 
@@ -118,12 +139,7 @@ export async function updateCalendarEvent(
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({
-        summary: event.name,
-        description: event.notes || undefined,
-        start: { dateTime: toRfc3339Local(event.date, event.time), timeZone: CALENDAR_TIMEZONE },
-        end: { dateTime: addMinutesRfc3339(event.date, event.time, event.durationMinutes), timeZone: CALENDAR_TIMEZONE },
-      }),
+      body: JSON.stringify(eventBody(fields)),
     }
   );
 

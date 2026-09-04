@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb } from "../../db";
 import { events, orders, customers, eventContent, STATUSES, EVENT_TYPES } from "../../db/schema";
 import { toInclVat } from "../lib/vat";
-import { updateCalendarEvent, deleteCalendarEvent } from "../integrations/calendar";
+import { syncEventCalendarLinks, deleteEventCalendarLinks } from "../lib/calendarSync";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
@@ -29,6 +29,7 @@ app.get("/", async (c) => {
       contentName: eventContent.name,
       contentLanguage: eventContent.language,
       durationMinutes: events.durationMinutes,
+      venue: events.venue,
       priceExclVat: events.priceExclVat,
       priceInclVat: events.priceInclVat,
     })
@@ -50,6 +51,7 @@ const updateSchema = z.object({
   eventType: z.enum(EVENT_TYPES).optional(),
   contentId: z.number().optional(),
   durationMinutes: z.number().positive().optional(),
+  venue: z.string().optional().nullable(),
   priceExclVat: z.number().nonnegative().optional(),
 });
 
@@ -64,14 +66,12 @@ app.patch("/:id", async (c) => {
   }
 
   const db = getDb(c.env.DB);
-  const [event] = await db.update(events).set(values).where(eq(events.id, id)).returning();
-  if (!event) return c.json({ error: "Not found" }, 404);
+  const [before] = await db.select().from(events).where(eq(events.id, id)).limit(1);
+  if (!before) return c.json({ error: "Not found" }, 404);
 
-  try {
-    await updateCalendarEvent(c.env, event.calendarEventId, event);
-  } catch (err) {
-    console.error("Calendar sync (update) failed:", err);
-  }
+  const [event] = await db.update(events).set(values).where(eq(events.id, id)).returning();
+
+  await syncEventCalendarLinks(c.env, db, before, event);
 
   return c.json(event);
 });
@@ -82,11 +82,7 @@ app.delete("/:id", async (c) => {
   const [event] = await db.delete(events).where(eq(events.id, id)).returning();
 
   if (event) {
-    try {
-      await deleteCalendarEvent(c.env, event.calendarEventId);
-    } catch (err) {
-      console.error("Calendar sync (delete) failed:", err);
-    }
+    await deleteEventCalendarLinks(c.env, event);
   }
 
   return c.json({ ok: true });

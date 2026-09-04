@@ -19,6 +19,7 @@ type EditDraft = {
   contentId: number;
   durationMinutes: number;
   transportMinutes: number;
+  venue: string;
   priceExclVat: number;
   notes: string;
 };
@@ -106,6 +107,7 @@ export default function EventsListPage() {
       contentId: e.contentId,
       durationMinutes: e.durationMinutes,
       transportMinutes: e.transportMinutes,
+      venue: e.venue ?? "",
       priceExclVat: e.priceExclVat,
       notes: e.notes ?? "",
     });
@@ -131,6 +133,7 @@ export default function EventsListPage() {
         contentId: draft.contentId,
         durationMinutes: draft.durationMinutes,
         transportMinutes: draft.transportMinutes,
+        venue: draft.venue || null,
         priceExclVat: draft.priceExclVat,
         notes: draft.notes || null,
       });
@@ -230,6 +233,7 @@ export default function EventsListPage() {
               <th>Status</th>
               <th>Type</th>
               <th>Content</th>
+              <th>Venue</th>
               <th>Duration</th>
               <th>Price excl. VAT</th>
               <th>Price incl. VAT</th>
@@ -281,6 +285,9 @@ export default function EventsListPage() {
                         </option>
                       ))}
                     </select>
+                  </td>
+                  <td>
+                    <input value={draft.venue} onChange={(ev) => setDraft({ ...draft, venue: ev.target.value })} />
                   </td>
                   <td>
                     <input
@@ -337,6 +344,7 @@ export default function EventsListPage() {
                   </td>
                   <td>{e.eventType}</td>
                   <td>{e.contentName ?? "—"}</td>
+                  <td>{e.venue ?? "—"}</td>
                   <td>{e.durationMinutes} min</td>
                   <td>₪{e.priceExclVat.toFixed(2)}</td>
                   <td>₪{e.priceInclVat.toFixed(2)}</td>
@@ -350,7 +358,7 @@ export default function EventsListPage() {
             )}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={12} className="muted">
+                <td colSpan={13} className="muted">
                   No events match these filters.
                 </td>
               </tr>
