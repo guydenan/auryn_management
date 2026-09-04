@@ -33,7 +33,13 @@ export default function ReportsPage() {
   }, [events]);
 
   const yearEvents = useMemo(() => events.filter((e) => e.date.slice(0, 4) === String(year)), [events, year]);
-  const confirmed = useMemo(() => yearEvents.filter((e) => e.status === "Payment Received"), [yearEvents]);
+  // "Earned" = the event has happened or been paid for (Complete or Payment Received),
+  // as opposed to still-pipeline statuses (Lead/Invited/etc.) or Canceled.
+  const confirmed = useMemo(
+    () => yearEvents.filter((e) => e.status === "Complete" || e.status === "Payment Received"),
+    [yearEvents]
+  );
+  const paidCount = confirmed.filter((e) => e.status === "Payment Received").length;
 
   const confirmedExcl = confirmed.reduce((s, e) => s + e.priceExclVat, 0);
   const confirmedIncl = confirmed.reduce((s, e) => s + e.priceInclVat, 0);
@@ -96,9 +102,9 @@ export default function ReportsPage() {
 
       <div className="stat-tiles">
         <div className="stat-tile">
-          <div className="stat-label">Confirmed revenue (excl. VAT)</div>
+          <div className="stat-label">Revenue earned (excl. VAT)</div>
           <div className="stat-value">{formatCurrency(confirmedExcl)}</div>
-          <div className="stat-sub">{formatCurrency(confirmedIncl)} incl. VAT</div>
+          <div className="stat-sub">{formatCurrency(confirmedIncl)} incl. VAT · Complete + Payment Received</div>
         </div>
         <div className="stat-tile">
           <div className="stat-label">Pipeline revenue (all statuses, excl. VAT)</div>
@@ -108,17 +114,19 @@ export default function ReportsPage() {
         <div className="stat-tile">
           <div className="stat-label">Events this year</div>
           <div className="stat-value">{yearEvents.length}</div>
-          <div className="stat-sub">{confirmed.length} paid, {canceledCount} canceled</div>
+          <div className="stat-sub">
+            {confirmed.length} earned ({paidCount} paid), {canceledCount} canceled
+          </div>
         </div>
         <div className="stat-tile">
-          <div className="stat-label">Avg. confirmed event value</div>
+          <div className="stat-label">Avg. earned event value</div>
           <div className="stat-value">{formatCurrency(confirmed.length ? confirmedExcl / confirmed.length : 0)}</div>
           <div className="stat-sub">excl. VAT</div>
         </div>
       </div>
 
       <div className="chart-card">
-        <h2 style={{ marginTop: 0 }}>Confirmed revenue by month (excl. VAT)</h2>
+        <h2 style={{ marginTop: 0 }}>Revenue earned by month (excl. VAT)</h2>
         <div className="bar-chart">
           {monthly.map((v, i) => (
             <div className="bar-chart-col" key={i}>
@@ -161,13 +169,13 @@ export default function ReportsPage() {
         </tbody>
       </table>
 
-      <h2>Confirmed revenue by customer</h2>
+      <h2>Revenue earned by customer</h2>
       <table className="data-table">
         <thead>
           <tr>
             <th className="row-num">#</th>
             <th>Customer</th>
-            <th>Paid events</th>
+            <th>Events</th>
             <th>Total excl. VAT</th>
           </tr>
         </thead>
