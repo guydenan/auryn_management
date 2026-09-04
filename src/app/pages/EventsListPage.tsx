@@ -1,29 +1,60 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../lib/api";
-import type { EventListItem, Customer } from "../lib/types";
+import { api, ApiError } from "../lib/api";
+import type { EventListItem, Customer, EventContentItem } from "../lib/types";
 import StatusBadge from "../components/StatusBadge";
 import { STATUSES, EVENT_TYPES, type Status, type EventType } from "../../shared/constants";
+
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+type EditDraft = {
+  name: string;
+  status: Status;
+  date: string;
+  time: string;
+  eventType: EventType;
+  contentId: number;
+  durationMinutes: number;
+  transportMinutes: number;
+  priceExclVat: number;
+  notes: string;
+};
 
 export default function EventsListPage() {
   const [events, setEvents] = useState<EventListItem[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [contentOptions, setContentOptions] = useState<EventContentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [statusFilter, setStatusFilter] = useState<Status | "All">("All");
   const [typeFilter, setTypeFilter] = useState<EventType | "All">("All");
   const [customerFilter, setCustomerFilter] = useState<number | "All">("All");
-  const [dateFrom, setDateFrom] = useState("");
+  const [dateFrom, setDateFrom] = useState(todayIso());
   const [dateTo, setDateTo] = useState("");
   const [sortDir, setSortDir] = useState<"nearest" | "oldest">("nearest");
 
-  useEffect(() => {
-    Promise.all([api.get<EventListItem[]>("/events"), api.get<Customer[]>("/customers")]).then(([ev, cu]) => {
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [draft, setDraft] = useState<EditDraft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function load() {
+    setLoading(true);
+    Promise.all([
+      api.get<EventListItem[]>("/events"),
+      api.get<Customer[]>("/customers"),
+      api.get<EventContentItem[]>("/event-content"),
+    ]).then(([ev, cu, ct]) => {
       setEvents(ev);
       setCustomers(cu);
+      setContentOptions(ct);
       setLoading(false);
     });
-  }, []);
+  }
+
+  useEffect(load, []);
 
   const filtered = useMemo(() => {
     let rows = events;
@@ -39,6 +70,56 @@ export default function EventsListPage() {
     });
     return sorted;
   }, [events, statusFilter, typeFilter, customerFilter, dateFrom, dateTo, sortDir]);
+
+  function startEdit(e: EventListItem) {
+    setEditingId(e.id);
+    setError(null);
+    setDraft({
+      name: e.name,
+      status: e.status,
+      date: e.date,
+      time: e.time,
+      eventType: e.eventType,
+      contentId: e.contentId,
+      durationMinutes: e.durationMinutes,
+      transportMinutes: e.transportMinutes,
+      priceExclVat: e.priceExclVat,
+      notes: e.notes ?? "",
+    });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setDraft(null);
+    setError(null);
+  }
+
+  async function saveEdit(id: number) {
+    if (!draft) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await api.patch(`/events/${id}`, {
+        name: draft.name,
+        status: draft.status,
+        date: draft.date,
+        time: draft.time,
+        eventType: draft.eventType,
+        contentId: draft.contentId,
+        durationMinutes: draft.durationMinutes,
+        transportMinutes: draft.transportMinutes,
+        priceExclVat: draft.priceExclVat,
+        notes: draft.notes || undefined,
+      });
+      setEditingId(null);
+      setDraft(null);
+      load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to save event");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div>
@@ -91,6 +172,15 @@ export default function EventsListPage() {
           To date
           <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
         </label>
+        <button
+          type="button"
+          onClick={() => {
+            setDateFrom("");
+            setDateTo("");
+          }}
+        >
+          Show all (incl. past)
+        </button>
         <button type="button" onClick={() => setSortDir((d) => (d === "nearest" ? "oldest" : "nearest"))}>
           {sortDir === "nearest" ? "Nearest first" : "Oldest first"}
         </button>
@@ -102,6 +192,7 @@ export default function EventsListPage() {
         <table className="data-table">
           <thead>
             <tr>
+              <th className="row-num">#</th>
               <th>Date</th>
               <th>Time</th>
               <th>Event</th>
@@ -113,31 +204,112 @@ export default function EventsListPage() {
               <th>Duration</th>
               <th>Price excl. VAT</th>
               <th>Price incl. VAT</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((e) => (
-              <tr key={e.id}>
-                <td>{e.date}</td>
-                <td>{e.time}</td>
-                <td>{e.name}</td>
-                <td>
-                  <Link to={`/orders/${e.orderId}`}>{e.orderName}</Link>
-                </td>
-                <td>{e.customerName}</td>
-                <td>
-                  <StatusBadge status={e.status} />
-                </td>
-                <td>{e.eventType}</td>
-                <td>{e.contentName ?? "—"}</td>
-                <td>{e.durationMinutes} min</td>
-                <td>₪{e.priceExclVat.toFixed(2)}</td>
-                <td>₪{e.priceInclVat.toFixed(2)}</td>
-              </tr>
-            ))}
+            {filtered.map((e, idx) =>
+              editingId === e.id && draft ? (
+                <tr key={e.id} className="edit-row">
+                  <td className="row-num">{idx + 1}</td>
+                  <td>
+                    <input type="date" value={draft.date} onChange={(ev) => setDraft({ ...draft, date: ev.target.value })} />
+                  </td>
+                  <td>
+                    <input type="time" value={draft.time} onChange={(ev) => setDraft({ ...draft, time: ev.target.value })} />
+                  </td>
+                  <td>
+                    <input value={draft.name} onChange={(ev) => setDraft({ ...draft, name: ev.target.value })} />
+                  </td>
+                  <td>{e.orderName}</td>
+                  <td>{e.customerName}</td>
+                  <td>
+                    <select value={draft.status} onChange={(ev) => setDraft({ ...draft, status: ev.target.value as Status })}>
+                      {STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <select
+                      value={draft.eventType}
+                      onChange={(ev) => setDraft({ ...draft, eventType: ev.target.value as EventType })}
+                    >
+                      {EVENT_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <select value={draft.contentId} onChange={(ev) => setDraft({ ...draft, contentId: Number(ev.target.value) })}>
+                      {contentOptions.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      min={1}
+                      value={draft.durationMinutes}
+                      onChange={(ev) => setDraft({ ...draft, durationMinutes: Number(ev.target.value) })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={draft.priceExclVat}
+                      onChange={(ev) => setDraft({ ...draft, priceExclVat: Number(ev.target.value) })}
+                    />
+                  </td>
+                  <td>{e.priceInclVat.toFixed(2)}</td>
+                  <td>
+                    <button type="button" onClick={() => saveEdit(e.id)} disabled={saving}>
+                      {saving ? "Saving…" : "Save"}
+                    </button>
+                    <button type="button" className="link-button" onClick={cancelEdit}>
+                      Cancel
+                    </button>
+                    {error && <div className="error-text">{error}</div>}
+                  </td>
+                </tr>
+              ) : (
+                <tr key={e.id}>
+                  <td className="row-num">{idx + 1}</td>
+                  <td>{e.date}</td>
+                  <td>{e.time}</td>
+                  <td>{e.name}</td>
+                  <td>
+                    <Link to={`/orders/${e.orderId}`}>{e.orderName}</Link>
+                  </td>
+                  <td>{e.customerName}</td>
+                  <td>
+                    <StatusBadge status={e.status} />
+                  </td>
+                  <td>{e.eventType}</td>
+                  <td>{e.contentName ?? "—"}</td>
+                  <td>{e.durationMinutes} min</td>
+                  <td>₪{e.priceExclVat.toFixed(2)}</td>
+                  <td>₪{e.priceInclVat.toFixed(2)}</td>
+                  <td>
+                    <button type="button" className="link-button" onClick={() => startEdit(e)}>
+                      Edit
+                    </button>
+                  </td>
+                </tr>
+              )
+            )}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={11} className="muted">
+                <td colSpan={13} className="muted">
                   No events match these filters.
                 </td>
               </tr>

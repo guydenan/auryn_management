@@ -85,6 +85,7 @@ export type OrderListItem = {
   numberOfEvents: number;
   totalExclVat: number;
   totalInclVat: number;
+  nextEventDate?: string | null;
 };
 
 export type OrderDetail = Omit<OrderListItem, "customerName"> & {

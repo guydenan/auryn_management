@@ -7,6 +7,7 @@ import CustomersListPage from "./pages/CustomersListPage";
 import CustomerDetailPage from "./pages/CustomerDetailPage";
 import OrdersListPage from "./pages/OrdersListPage";
 import EventsListPage from "./pages/EventsListPage";
+import ReportsPage from "./pages/ReportsPage";
 import OrderFormPage from "./pages/OrderFormPage";
 import EventContentPage from "./pages/EventContentPage";
 import UsersPage from "./pages/UsersPage";
@@ -39,6 +40,7 @@ export default function App() {
               <Route path="/customers/:id" element={<CustomerDetailPage />} />
               <Route path="/orders" element={<OrdersListPage />} />
               <Route path="/events" element={<EventsListPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
               <Route path="/orders/new" element={<OrderFormPage />} />
               <Route path="/orders/:id" element={<OrderFormPage />} />
               <Route path="/settings/event-content" element={<EventContentPage />} />

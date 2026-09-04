@@ -12,6 +12,7 @@ export default function OrdersListPage() {
   const [sourceFilter, setSourceFilter] = useState<OrderSource | "All">("All");
   const [customerFilter, setCustomerFilter] = useState<string>("All");
   const [nameFilter, setNameFilter] = useState("");
+  const [upcomingOnly, setUpcomingOnly] = useState(true);
 
   useEffect(() => {
     api
@@ -24,6 +25,7 @@ export default function OrdersListPage() {
 
   const filtered = useMemo(() => {
     let rows = orders;
+    if (upcomingOnly) rows = rows.filter((o) => !!o.nextEventDate);
     if (statusFilter !== "All") rows = rows.filter((o) => o.status === statusFilter);
     if (sourceFilter !== "All") rows = rows.filter((o) => o.source === sourceFilter);
     if (customerFilter !== "All") rows = rows.filter((o) => o.customerName === customerFilter);
@@ -32,7 +34,7 @@ export default function OrdersListPage() {
       rows = rows.filter((o) => o.name.toLowerCase().includes(needle));
     }
     return rows;
-  }, [orders, statusFilter, sourceFilter, customerFilter, nameFilter]);
+  }, [orders, statusFilter, sourceFilter, customerFilter, nameFilter, upcomingOnly]);
 
   return (
     <div>
@@ -43,17 +45,30 @@ export default function OrdersListPage() {
         </Link>
       </div>
 
+      <div className="status-chips">
+        <button
+          type="button"
+          className={`status-chip ${statusFilter === "All" ? "active" : ""}`}
+          onClick={() => setStatusFilter("All")}
+        >
+          All
+        </button>
+        {STATUSES.map((s) => (
+          <button
+            key={s}
+            type="button"
+            className={`status-chip ${statusFilter === s ? "active" : ""}`}
+            onClick={() => setStatusFilter(s)}
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+
       <div className="filter-bar filter-row">
-        <label>
-          Status
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as Status | "All")}>
-            <option value="All">All</option>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+        <label className="toggle-row">
+          <input type="checkbox" checked={upcomingOnly} onChange={(e) => setUpcomingOnly(e.target.checked)} />
+          Upcoming only
         </label>
         <label>
           Source
@@ -89,6 +104,7 @@ export default function OrdersListPage() {
         <table className="data-table">
           <thead>
             <tr>
+              <th className="row-num">#</th>
               <th>Order</th>
               <th>Customer</th>
               <th>Status</th>
@@ -96,12 +112,14 @@ export default function OrdersListPage() {
               <th>Events</th>
               <th>Total excl. VAT</th>
               <th>Total incl. VAT</th>
+              <th>Next event</th>
               <th>Created</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((o) => (
+            {filtered.map((o, idx) => (
               <tr key={o.id}>
+                <td className="row-num">{idx + 1}</td>
                 <td>
                   <Link to={`/orders/${o.id}`}>{o.name}</Link>
                 </td>
@@ -113,12 +131,13 @@ export default function OrdersListPage() {
                 <td>{o.numberOfEvents}</td>
                 <td>₪{o.totalExclVat.toFixed(2)}</td>
                 <td>₪{o.totalInclVat.toFixed(2)}</td>
+                <td>{o.nextEventDate ?? "—"}</td>
                 <td>{new Date(o.createdAt).toLocaleDateString()}</td>
               </tr>
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={8} className="muted">
+                <td colSpan={10} className="muted">
                   No orders match these filters.
                 </td>
               </tr>

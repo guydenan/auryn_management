@@ -1,13 +1,13 @@
 import type { Status } from "../../shared/constants";
 
 const COLORS: Record<Status, string> = {
-  Lead: "gray",
-  Invited: "blue",
-  Complete: "teal",
-  "Send Invoice": "amber",
-  "Invoice Sent": "purple",
-  "Payment Received": "green",
-  Canceled: "red",
+  Lead: "blue",
+  Invited: "orange",
+  Complete: "aqua",
+  "Send Invoice": "yellow",
+  "Invoice Sent": "violet",
+  "Payment Received": "good",
+  Canceled: "critical",
 };
 
 export default function StatusBadge({ status }: { status: Status }) {

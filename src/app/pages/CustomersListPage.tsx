@@ -123,6 +123,7 @@ export default function CustomersListPage() {
         <table className="data-table">
           <thead>
             <tr>
+              <th className="row-num">#</th>
               <th>Display name</th>
               <th>Type</th>
               <th>Tax ID</th>
@@ -131,8 +132,9 @@ export default function CustomersListPage() {
             </tr>
           </thead>
           <tbody>
-            {customers.map((c) => (
+            {customers.map((c, idx) => (
               <tr key={c.id}>
+                <td className="row-num">{idx + 1}</td>
                 <td>
                   <Link to={`/customers/${c.id}`}>{c.displayName}</Link>
                 </td>

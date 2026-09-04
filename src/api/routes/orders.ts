@@ -11,6 +11,9 @@ const app = new Hono<AppEnv>();
 const ORDER_AGGREGATES = sql<number>`(SELECT COUNT(*) FROM events e WHERE e.order_id = orders.id)`.as("number_of_events");
 const TOTAL_EXCL = sql<number>`(SELECT COALESCE(SUM(e.price_excl_vat), 0) FROM events e WHERE e.order_id = orders.id)`.as("total_excl_vat");
 const TOTAL_INCL = sql<number>`(SELECT COALESCE(SUM(e.price_incl_vat), 0) FROM events e WHERE e.order_id = orders.id)`.as("total_incl_vat");
+const NEXT_EVENT_DATE = sql<
+  string | null
+>`(SELECT MIN(e.date) FROM events e WHERE e.order_id = orders.id AND e.date >= date('now'))`.as("next_event_date");
 
 app.get("/", async (c) => {
   const db = getDb(c.env.DB);
@@ -27,6 +30,7 @@ app.get("/", async (c) => {
       numberOfEvents: ORDER_AGGREGATES,
       totalExclVat: TOTAL_EXCL,
       totalInclVat: TOTAL_INCL,
+      nextEventDate: NEXT_EVENT_DATE,
     })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))

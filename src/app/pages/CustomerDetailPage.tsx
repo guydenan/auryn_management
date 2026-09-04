@@ -146,6 +146,7 @@ export default function CustomerDetailPage() {
       <table className="data-table">
         <thead>
           <tr>
+            <th className="row-num">#</th>
             <th>Name</th>
             <th>Phone</th>
             <th>Email</th>
@@ -153,8 +154,9 @@ export default function CustomerDetailPage() {
           </tr>
         </thead>
         <tbody>
-          {customer.contacts.map((contact) => (
+          {customer.contacts.map((contact, idx) => (
             <tr key={contact.id}>
+              <td className="row-num">{idx + 1}</td>
               <td>
                 <input
                   value={contact.name}
@@ -184,6 +186,7 @@ export default function CustomerDetailPage() {
             </tr>
           ))}
           <tr>
+            <td className="row-num"></td>
             <td>
               <input placeholder="New contact name" value={newContact.name} onChange={(e) => setNewContact({ ...newContact, name: e.target.value })} />
             </td>

@@ -314,14 +314,16 @@ export default function OrderFormPage() {
           <table className="data-table">
             <thead>
               <tr>
+                <th className="row-num">#</th>
                 <th>File</th>
                 <th>Uploaded</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {invoices.map((inv) => (
+              {invoices.map((inv, idx) => (
                 <tr key={inv.id}>
+                  <td className="row-num">{idx + 1}</td>
                   <td>
                     <a href={`/api/invoices/${inv.id}/download`}>{inv.fileName}</a>
                   </td>

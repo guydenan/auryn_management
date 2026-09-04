@@ -78,6 +78,7 @@ export default function UsersPage() {
       <table className="data-table">
         <thead>
           <tr>
+            <th className="row-num">#</th>
             <th>Name</th>
             <th>Email</th>
             <th>Phone</th>
@@ -86,8 +87,9 @@ export default function UsersPage() {
           </tr>
         </thead>
         <tbody>
-          {users.map((u) => (
+          {users.map((u, idx) => (
             <tr key={u.id}>
+              <td className="row-num">{idx + 1}</td>
               <td>{u.name}</td>
               <td>{u.email}</td>
               <td>{u.phone ?? "—"}</td>

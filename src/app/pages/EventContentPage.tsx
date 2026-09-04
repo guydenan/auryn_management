@@ -46,14 +46,16 @@ export default function EventContentPage() {
       <table className="data-table">
         <thead>
           <tr>
+            <th className="row-num">#</th>
             <th>Name</th>
             <th>Language</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {items.map((item) => (
+          {items.map((item, idx) => (
             <tr key={item.id}>
+              <td className="row-num">{idx + 1}</td>
               <td>{item.name}</td>
               <td>{item.language}</td>
               <td>
