@@ -33,7 +33,7 @@ export default function CustomerDetailPage() {
       await api.patch(`/customers/${id}`, {
         displayName: customer.displayName,
         invoiceName: customer.invoiceName || undefined,
-        taxId: customer.taxId,
+        taxId: customer.taxId || undefined,
         type: customer.type,
         streetAddress: customer.streetAddress || undefined,
         city: customer.city || undefined,
@@ -95,8 +95,8 @@ export default function CustomerDetailPage() {
           <input value={customer.invoiceName ?? ""} onChange={(e) => set("invoiceName", e.target.value)} />
         </label>
         <label>
-          Tax ID *
-          <input value={customer.taxId} onChange={(e) => set("taxId", e.target.value)} />
+          Tax ID
+          <input value={customer.taxId ?? ""} onChange={(e) => set("taxId", e.target.value)} />
         </label>
         <label>
           Type *

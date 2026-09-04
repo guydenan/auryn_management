@@ -29,7 +29,7 @@ export const customers = sqliteTable("customers", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   displayName: text("display_name").notNull(),
   invoiceName: text("invoice_name"),
-  taxId: text("tax_id").notNull(),
+  taxId: text("tax_id"),
   type: text("type", { enum: CUSTOMER_TYPES }).notNull(),
   streetAddress: text("street_address"),
   city: text("city"),

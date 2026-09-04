@@ -42,6 +42,7 @@ export default function CustomersListPage() {
       await api.post("/customers", {
         ...form,
         invoiceName: form.invoiceName || undefined,
+        taxId: form.taxId || undefined,
         streetAddress: form.streetAddress || undefined,
         city: form.city || undefined,
         zip: form.zip || undefined,
@@ -74,8 +75,8 @@ export default function CustomersListPage() {
             <input value={form.invoiceName} onChange={(e) => setForm({ ...form, invoiceName: e.target.value })} />
           </label>
           <label>
-            Tax ID *
-            <input value={form.taxId} onChange={(e) => setForm({ ...form, taxId: e.target.value })} required />
+            Tax ID
+            <input value={form.taxId} onChange={(e) => setForm({ ...form, taxId: e.target.value })} />
           </label>
           <label>
             Type *

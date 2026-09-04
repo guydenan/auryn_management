@@ -16,7 +16,7 @@ app.get("/", async (c) => {
 const customerSchema = z.object({
   displayName: z.string().min(1),
   invoiceName: z.string().optional(),
-  taxId: z.string().min(1),
+  taxId: z.string().optional(),
   type: z.enum(CUSTOMER_TYPES),
   streetAddress: z.string().optional(),
   city: z.string().optional(),

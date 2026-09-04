@@ -13,7 +13,7 @@ export type Customer = {
   id: number;
   displayName: string;
   invoiceName?: string | null;
-  taxId: string;
+  taxId?: string | null;
   type: CustomerType;
   streetAddress?: string | null;
   city?: string | null;
