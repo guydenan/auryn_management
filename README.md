@@ -2,11 +2,21 @@
 
 Event management app: customers, orders, events, and invoice files — on Cloudflare Workers, D1, and R2.
 
+**Live**: https://auryn-management.guy-42c.workers.dev
+
 ## Stack
 - Cloudflare Worker (Hono API) + React/Vite SPA, built and served together via `@cloudflare/vite-plugin`
 - D1 (SQLite) for data, via Drizzle ORM
 - R2 for uploaded invoice files
 - Email + password auth, sessions stored in D1
+
+## Pages
+- **Orders** (`/orders`) — list with quick status chips, source/customer/name filters, defaults to orders with an upcoming event (toggle off to see everything). Create/edit an order at `/orders/new` and `/orders/:id`, including its dynamic events section (add/remove event rows inline, live 18% VAT calc) and invoice uploads.
+- **Events** (`/events`) — every event across all orders in one table, joined with order/customer. Defaults to upcoming-only (date filter can be cleared to search past events), sortable nearest/oldest, editable inline (status, date/time, type, content, duration, price) without leaving the page.
+- **Customers** (`/customers`) — list + detail page with each customer's contacts.
+- **Event Content** (`/settings/event-content`) — the reusable content catalog events pick from (name + language).
+- **Users** (`/settings/users`, admin only) — staff accounts and roles.
+- **Reports** (`/reports`) — annual income dashboard: revenue earned (Complete + Payment Received) vs. total pipeline, a monthly bar chart, and breakdowns by status and by customer. Year is selectable from a dropdown.
 
 ## First-time setup
 
@@ -15,7 +25,7 @@ Event management app: customers, orders, events, and invoice files — on Cloudf
    npm install
    ```
 
-2. Log into Cloudflare and create the real resources (only needed once, and only for deploying — local dev works without this):
+2. Log into Cloudflare and create the real resources (only needed once, and only for deploying — local dev works without this). **Production already has these** (`auryn-db` / `auryn-invoices`, IDs in `wrangler.jsonc`) — this is only for standing up a separate environment:
    ```
    npx wrangler login
    npx wrangler d1 create auryn-db
@@ -35,6 +45,8 @@ Event management app: customers, orders, events, and invoice files — on Cloudf
    ```
    Open the printed local URL. The first visit prompts you to create the initial admin account.
 
+   Note: on Windows, use `@cloudflare/vite-plugin@^1.54` or newer — older 0.x versions hit a local-D1 `SQLITE_READONLY` bug unrelated to this app's code.
+
 ## Deploying
 
 ```
@@ -52,4 +64,9 @@ Two integrations are scoped but stubbed (see `src/api/integrations/`) because th
 ## Notes on data model
 - Order totals (event count, price excl./incl. VAT) are computed live from the order's events, not stored — they can never drift out of sync.
 - VAT is fixed at 18% (`src/shared/constants.ts`); event `priceInclVat` is computed and stored at save time so historical events keep their original amount if the rate ever changes.
-- `orders.customerId` is required — this was inferred (not explicitly in the original spec) since an order needs a customer to invoice against. Flag it if that's wrong.
+- `orders.customerId` is required — this was inferred (not explicitly in the original spec) since an order needs a customer to invoice against.
+- `customers.taxId` is optional (not mandatory), per a later change from the initial spec.
+- Reports' "revenue earned" = events with status `Complete` or `Payment Received`; the KPI tile also breaks out how many of those are specifically `Payment Received` (i.e. actually paid, not just delivered).
+
+## Historical data import
+Legacy order/event data (Airtable CSV export) was imported directly into D1 via `wrangler d1 execute`. A handful of customers created during that import have placeholder emails (`*.@placeholder.invalid`) because the source export had no real contact info for them — worth replacing with real addresses from the Customers page when known.
