@@ -109,6 +109,7 @@ export default function UsersPage() {
         <button type="submit">Add user</button>
       </form>
 
+      <div className="table-scroll">
       <table className="data-table">
         <thead>
           <tr>
@@ -173,6 +174,7 @@ export default function UsersPage() {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

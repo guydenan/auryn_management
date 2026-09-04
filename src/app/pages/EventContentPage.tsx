@@ -43,6 +43,7 @@ export default function EventContentPage() {
         <button type="submit">Add</button>
       </form>
 
+      <div className="table-scroll">
       <table className="data-table">
         <thead>
           <tr>
@@ -67,6 +68,7 @@ export default function EventContentPage() {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

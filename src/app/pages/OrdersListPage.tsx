@@ -101,6 +101,7 @@ export default function OrdersListPage() {
       {loading ? (
         <div className="page-loading">Loading…</div>
       ) : (
+        <div className="table-scroll">
         <table className="data-table">
           <thead>
             <tr>
@@ -144,6 +145,7 @@ export default function OrdersListPage() {
             )}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

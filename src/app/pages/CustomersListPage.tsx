@@ -120,6 +120,7 @@ export default function CustomersListPage() {
       {loading ? (
         <div className="page-loading">Loading…</div>
       ) : (
+        <div className="table-scroll">
         <table className="data-table">
           <thead>
             <tr>
@@ -146,6 +147,7 @@ export default function CustomersListPage() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

@@ -143,6 +143,7 @@ export default function CustomerDetailPage() {
       </div>
 
       <h2>Contacts</h2>
+      <div className="table-scroll">
       <table className="data-table">
         <thead>
           <tr>
@@ -204,6 +205,7 @@ export default function CustomerDetailPage() {
           </tr>
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

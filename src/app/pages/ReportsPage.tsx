@@ -139,6 +139,7 @@ export default function ReportsPage() {
       </div>
 
       <h2>By status</h2>
+      <div className="table-scroll">
       <table className="data-table">
         <thead>
           <tr>
@@ -168,8 +169,10 @@ export default function ReportsPage() {
           )}
         </tbody>
       </table>
+      </div>
 
       <h2>Revenue earned by customer</h2>
+      <div className="table-scroll">
       <table className="data-table">
         <thead>
           <tr>
@@ -197,6 +200,7 @@ export default function ReportsPage() {
           )}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

@@ -311,6 +311,7 @@ export default function OrderFormPage() {
         <div className="invoices-section">
           <h2>Invoices</h2>
           <input type="file" onChange={handleUpload} />
+          <div className="table-scroll">
           <table className="data-table">
             <thead>
               <tr>
@@ -337,6 +338,7 @@ export default function OrderFormPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>

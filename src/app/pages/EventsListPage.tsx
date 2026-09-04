@@ -189,6 +189,7 @@ export default function EventsListPage() {
       {loading ? (
         <div className="page-loading">Loading…</div>
       ) : (
+        <div className="table-scroll">
         <table className="data-table">
           <thead>
             <tr>
@@ -316,6 +317,7 @@ export default function EventsListPage() {
             )}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

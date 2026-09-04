@@ -1,9 +1,16 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 
 export default function DashboardLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname]);
 
   async function handleLogout() {
     await logout();
@@ -12,7 +19,17 @@ export default function DashboardLayout() {
 
   return (
     <div className="layout">
-      <aside className="sidebar">
+      <div className="mobile-topbar">
+        <button className="hamburger" onClick={() => setSidebarOpen(true)} aria-label="Open menu">
+          ☰
+        </button>
+        <div className="brand">Auryn Management</div>
+        <div style={{ width: "2.2rem" }} />
+      </div>
+
+      <div className={`sidebar-overlay ${sidebarOpen ? "open" : ""}`} onClick={() => setSidebarOpen(false)} />
+
+      <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
         <div className="brand">Auryn Management</div>
         <nav>
           <NavLink to="/orders" className={({ isActive }) => (isActive ? "active" : "")}>
