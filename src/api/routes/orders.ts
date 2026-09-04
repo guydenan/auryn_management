@@ -42,7 +42,7 @@ const eventInputSchema = z.object({
   id: z.number().optional(),
   name: z.string().min(1),
   status: z.enum(STATUSES).default("Lead"),
-  notes: z.string().optional(),
+  notes: z.string().optional().nullable(),
   date: z.string().min(1),
   time: z.string().min(1),
   transportMinutes: z.number().nonnegative(),
@@ -56,7 +56,7 @@ const orderInputSchema = z.object({
   customerId: z.number(),
   name: z.string().min(1),
   status: z.enum(STATUSES).default("Lead"),
-  notes: z.string().optional(),
+  notes: z.string().optional().nullable(),
   source: z.enum(ORDER_SOURCES),
   events: z.array(eventInputSchema).default([]),
 });

@@ -9,8 +9,8 @@ const app = new Hono<AppEnv>();
 
 const updateSchema = z.object({
   name: z.string().min(1).optional(),
-  phone: z.string().optional(),
-  email: z.string().email().optional(),
+  phone: z.string().optional().nullable(),
+  email: z.string().email().optional().nullable(),
 });
 
 app.patch("/:id", async (c) => {

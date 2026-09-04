@@ -15,15 +15,15 @@ app.get("/", async (c) => {
 
 const customerSchema = z.object({
   displayName: z.string().min(1),
-  invoiceName: z.string().optional(),
-  taxId: z.string().optional(),
+  invoiceName: z.string().optional().nullable(),
+  taxId: z.string().optional().nullable(),
   type: z.enum(CUSTOMER_TYPES),
-  streetAddress: z.string().optional(),
-  city: z.string().optional(),
-  zip: z.string().optional(),
-  phone: z.string().optional(),
+  streetAddress: z.string().optional().nullable(),
+  city: z.string().optional().nullable(),
+  zip: z.string().optional().nullable(),
+  phone: z.string().optional().nullable(),
   email: z.string().email(),
-  commissionRate: z.number().optional(),
+  commissionRate: z.number().optional().nullable(),
 });
 
 app.post("/", async (c) => {

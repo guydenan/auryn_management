@@ -42,7 +42,7 @@ app.get("/", async (c) => {
 const updateSchema = z.object({
   name: z.string().min(1).optional(),
   status: z.enum(STATUSES).optional(),
-  notes: z.string().optional(),
+  notes: z.string().optional().nullable(),
   date: z.string().min(1).optional(),
   time: z.string().min(1).optional(),
   transportMinutes: z.number().nonnegative().optional(),

@@ -118,7 +118,7 @@ export default function EventsListPage() {
         durationMinutes: draft.durationMinutes,
         transportMinutes: draft.transportMinutes,
         priceExclVat: draft.priceExclVat,
-        notes: draft.notes || undefined,
+        notes: draft.notes || null,
       });
       setEditingId(null);
       setDraft(null);

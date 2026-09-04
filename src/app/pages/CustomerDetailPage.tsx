@@ -32,15 +32,15 @@ export default function CustomerDetailPage() {
     try {
       await api.patch(`/customers/${id}`, {
         displayName: customer.displayName,
-        invoiceName: customer.invoiceName || undefined,
-        taxId: customer.taxId || undefined,
+        invoiceName: customer.invoiceName || null,
+        taxId: customer.taxId || null,
         type: customer.type,
-        streetAddress: customer.streetAddress || undefined,
-        city: customer.city || undefined,
-        zip: customer.zip || undefined,
-        phone: customer.phone || undefined,
+        streetAddress: customer.streetAddress || null,
+        city: customer.city || null,
+        zip: customer.zip || null,
+        phone: customer.phone || null,
         email: customer.email,
-        commissionRate: customer.commissionRate ?? undefined,
+        commissionRate: customer.commissionRate ?? null,
       });
       load();
     } finally {
@@ -169,14 +169,14 @@ export default function CustomerDetailPage() {
                 <input
                   value={contact.phone ?? ""}
                   onChange={(e) => set("contacts", customer.contacts.map((c) => (c.id === contact.id ? { ...c, phone: e.target.value } : c)))}
-                  onBlur={() => updateContact(contact, { phone: contact.phone ?? undefined })}
+                  onBlur={() => updateContact(contact, { phone: contact.phone || null })}
                 />
               </td>
               <td>
                 <input
                   value={contact.email ?? ""}
                   onChange={(e) => set("contacts", customer.contacts.map((c) => (c.id === contact.id ? { ...c, email: e.target.value } : c)))}
-                  onBlur={() => updateContact(contact, { email: contact.email ?? undefined })}
+                  onBlur={() => updateContact(contact, { email: contact.email || null })}
                 />
               </td>
               <td>
