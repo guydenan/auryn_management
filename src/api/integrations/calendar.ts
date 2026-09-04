@@ -1,10 +1,11 @@
 /**
  * Google Calendar sync.
  *
- * Scope (per business decision): every current event that has a
- * calendar_event_id (linked from the legacy system, see migrations/) already
- * has a real Google Calendar entry. We only need to keep those in sync when
- * edited or delete them when removed — never create new calendar events.
+ * Events that already existed when this was built (linked from the legacy
+ * system via calendar_event_id, see migrations/) already had a real Google
+ * Calendar entry — those only ever needed update/delete sync, never create.
+ * Events created going forward get a real calendar event created for them
+ * here, and are then kept in sync the same way as the legacy ones.
  */
 
 const CALENDAR_TIMEZONE = "Asia/Jerusalem";
@@ -78,6 +79,30 @@ export type SyncEventFields = {
   durationMinutes: number;
   notes?: string | null;
 };
+
+/** Creates a new calendar event and returns its id. */
+export async function createCalendarEvent(env: GoogleCreds, event: SyncEventFields): Promise<string> {
+  const accessToken = await getAccessToken(env);
+  const res = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({
+      summary: event.name,
+      description: event.notes || undefined,
+      start: { dateTime: toRfc3339Local(event.date, event.time), timeZone: CALENDAR_TIMEZONE },
+      end: { dateTime: addMinutesRfc3339(event.date, event.time, event.durationMinutes), timeZone: CALENDAR_TIMEZONE },
+    }),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Calendar event create failed (${res.status}): ${body.slice(0, 200)}`);
+  }
+
+  const data = (await res.json()) as { id?: string };
+  if (!data.id) throw new Error("Calendar event create returned no id");
+  return data.id;
+}
 
 /** Updates an existing linked calendar event's title/time. Does nothing if calendarEventId is null. */
 export async function updateCalendarEvent(

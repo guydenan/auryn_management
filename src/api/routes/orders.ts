@@ -4,10 +4,23 @@ import { z } from "zod";
 import { getDb } from "../../db";
 import { orders, events, customers, eventContent, invoices, STATUSES, ORDER_SOURCES, EVENT_TYPES } from "../../db/schema";
 import { toInclVat } from "../lib/vat";
-import { updateCalendarEvent, deleteCalendarEvent } from "../integrations/calendar";
+import { createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from "../integrations/calendar";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
+
+async function createLinkedCalendarEvent(
+  env: AppEnv["Bindings"],
+  db: ReturnType<typeof getDb>,
+  event: { id: number; name: string; date: string; time: string; durationMinutes: number; notes: string | null }
+) {
+  try {
+    const calendarEventId = await createCalendarEvent(env, event);
+    await db.update(events).set({ calendarEventId }).where(eq(events.id, event.id));
+  } catch (err) {
+    console.error("Calendar sync (create) failed:", err);
+  }
+}
 
 const ORDER_AGGREGATES = sql<number>`(SELECT COUNT(*) FROM events e WHERE e.order_id = orders.id)`.as("number_of_events");
 const TOTAL_EXCL = sql<number>`(SELECT COALESCE(SUM(e.price_excl_vat), 0) FROM events e WHERE e.order_id = orders.id)`.as("total_excl_vat");
@@ -71,20 +84,24 @@ app.post("/", async (c) => {
   const [order] = await db.insert(orders).values(orderData).returning();
 
   for (const ev of eventInputs) {
-    await db.insert(events).values({
-      orderId: order.id,
-      name: ev.name,
-      status: ev.status,
-      notes: ev.notes,
-      date: ev.date,
-      time: ev.time,
-      transportMinutes: ev.transportMinutes,
-      eventType: ev.eventType,
-      contentId: ev.contentId,
-      durationMinutes: ev.durationMinutes,
-      priceExclVat: ev.priceExclVat,
-      priceInclVat: toInclVat(ev.priceExclVat),
-    });
+    const [inserted] = await db
+      .insert(events)
+      .values({
+        orderId: order.id,
+        name: ev.name,
+        status: ev.status,
+        notes: ev.notes,
+        date: ev.date,
+        time: ev.time,
+        transportMinutes: ev.transportMinutes,
+        eventType: ev.eventType,
+        contentId: ev.contentId,
+        durationMinutes: ev.durationMinutes,
+        priceExclVat: ev.priceExclVat,
+        priceInclVat: toInclVat(ev.priceExclVat),
+      })
+      .returning();
+    await createLinkedCalendarEvent(c.env, db, inserted);
   }
 
   return c.json({ id: order.id }, 201);
@@ -206,7 +223,8 @@ app.patch("/:id", async (c) => {
           }
         }
       } else {
-        await db.insert(events).values(values);
+        const [inserted] = await db.insert(events).values(values).returning();
+        await createLinkedCalendarEvent(c.env, db, inserted);
       }
     }
   }
