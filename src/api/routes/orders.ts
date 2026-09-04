@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "../../db";
 import { orders, events, customers, eventContent, invoices, STATUSES, ORDER_SOURCES, EVENT_TYPES } from "../../db/schema";
 import { toInclVat } from "../lib/vat";
+import { updateCalendarEvent, deleteCalendarEvent } from "../integrations/calendar";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
@@ -166,10 +167,17 @@ app.patch("/:id", async (c) => {
 
   if (eventInputs) {
     const keepIds = eventInputs.filter((e) => e.id).map((e) => e.id!) as number[];
-    if (keepIds.length > 0) {
-      await db.delete(events).where(and(eq(events.orderId, id), notInArray(events.id, keepIds)));
-    } else {
-      await db.delete(events).where(eq(events.orderId, id));
+    const removed =
+      keepIds.length > 0
+        ? await db.delete(events).where(and(eq(events.orderId, id), notInArray(events.id, keepIds))).returning()
+        : await db.delete(events).where(eq(events.orderId, id)).returning();
+
+    for (const r of removed) {
+      try {
+        await deleteCalendarEvent(c.env, r.calendarEventId);
+      } catch (err) {
+        console.error("Calendar sync (delete) failed:", err);
+      }
     }
 
     for (const ev of eventInputs) {
@@ -189,7 +197,14 @@ app.patch("/:id", async (c) => {
         updatedAt: new Date().toISOString(),
       };
       if (ev.id) {
-        await db.update(events).set(values).where(eq(events.id, ev.id));
+        const [updated] = await db.update(events).set(values).where(eq(events.id, ev.id)).returning();
+        if (updated) {
+          try {
+            await updateCalendarEvent(c.env, updated.calendarEventId, updated);
+          } catch (err) {
+            console.error("Calendar sync (update) failed:", err);
+          }
+        }
       } else {
         await db.insert(events).values(values);
       }
@@ -203,7 +218,18 @@ app.patch("/:id", async (c) => {
 app.delete("/:id", async (c) => {
   const id = Number(c.req.param("id"));
   const db = getDb(c.env.DB);
+
+  const orderEvents = await db.select({ calendarEventId: events.calendarEventId }).from(events).where(eq(events.orderId, id));
   await db.delete(orders).where(eq(orders.id, id));
+
+  for (const e of orderEvents) {
+    try {
+      await deleteCalendarEvent(c.env, e.calendarEventId);
+    } catch (err) {
+      console.error("Calendar sync (delete) failed:", err);
+    }
+  }
+
   return c.json({ ok: true });
 });
 

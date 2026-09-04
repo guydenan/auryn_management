@@ -90,6 +90,7 @@ export const events = sqliteTable("events", {
   durationMinutes: integer("duration_minutes").notNull(),
   priceExclVat: real("price_excl_vat").notNull(),
   priceInclVat: real("price_incl_vat").notNull(),
+  calendarEventId: text("calendar_event_id"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });

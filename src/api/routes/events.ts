@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "../../db";
 import { events, orders, customers, eventContent, STATUSES, EVENT_TYPES } from "../../db/schema";
 import { toInclVat } from "../lib/vat";
+import { updateCalendarEvent, deleteCalendarEvent } from "../integrations/calendar";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
@@ -65,13 +66,29 @@ app.patch("/:id", async (c) => {
   const db = getDb(c.env.DB);
   const [event] = await db.update(events).set(values).where(eq(events.id, id)).returning();
   if (!event) return c.json({ error: "Not found" }, 404);
+
+  try {
+    await updateCalendarEvent(c.env, event.calendarEventId, event);
+  } catch (err) {
+    console.error("Calendar sync (update) failed:", err);
+  }
+
   return c.json(event);
 });
 
 app.delete("/:id", async (c) => {
   const id = Number(c.req.param("id"));
   const db = getDb(c.env.DB);
-  await db.delete(events).where(eq(events.id, id));
+  const [event] = await db.delete(events).where(eq(events.id, id)).returning();
+
+  if (event) {
+    try {
+      await deleteCalendarEvent(c.env, event.calendarEventId);
+    } catch (err) {
+      console.error("Calendar sync (delete) failed:", err);
+    }
+  }
+
   return c.json({ ok: true });
 });
 

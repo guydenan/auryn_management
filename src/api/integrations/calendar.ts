@@ -1,13 +1,13 @@
 /**
- * Phase 2 — Google Calendar sync.
+ * Google Calendar sync.
  *
- * Auth foundation (getAccessToken, testConnection) is wired up. Event
- * create/update/delete sync (syncEventToCalendar) is still a stub — next
- * step once the connection test passes.
- *
- * Wire-up plan: call `syncEventToCalendar` from the events route after
- * create/update, and delete the linked calendar event on event delete.
+ * Scope (per business decision): every current event that has a
+ * calendar_event_id (linked from the legacy system, see migrations/) already
+ * has a real Google Calendar entry. We only need to keep those in sync when
+ * edited or delete them when removed — never create new calendar events.
  */
+
+const CALENDAR_TIMEZONE = "Asia/Jerusalem";
 
 type GoogleCreds = {
   GOOGLE_CLIENT_ID?: string;
@@ -58,8 +58,20 @@ export async function testConnection(env: GoogleCreds): Promise<{ summary: strin
   return { summary: data.summary ?? "(no name)", timeZone: data.timeZone ?? "unknown" };
 }
 
-export type CalendarEventInput = {
-  id: number;
+function toRfc3339Local(date: string, time: string): string {
+  return `${date}T${time}:00`;
+}
+
+function addMinutesRfc3339(date: string, time: string, minutes: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const [h, min] = time.split(":").map(Number);
+  const base = Date.UTC(y, m - 1, d, h, min);
+  const end = new Date(base + minutes * 60000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${end.getUTCFullYear()}-${pad(end.getUTCMonth() + 1)}-${pad(end.getUTCDate())}T${pad(end.getUTCHours())}:${pad(end.getUTCMinutes())}:00`;
+}
+
+export type SyncEventFields = {
   name: string;
   date: string;
   time: string;
@@ -67,7 +79,47 @@ export type CalendarEventInput = {
   notes?: string | null;
 };
 
-export async function syncEventToCalendar(_event: CalendarEventInput): Promise<{ calendarEventId: string } | null> {
-  // Not implemented yet — connection works, event create/update/delete sync is next.
-  return null;
+/** Updates an existing linked calendar event's title/time. Does nothing if calendarEventId is null. */
+export async function updateCalendarEvent(
+  env: GoogleCreds,
+  calendarEventId: string | null,
+  event: SyncEventFields
+): Promise<void> {
+  if (!calendarEventId) return;
+
+  const accessToken = await getAccessToken(env);
+  const res = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(calendarEventId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({
+        summary: event.name,
+        description: event.notes || undefined,
+        start: { dateTime: toRfc3339Local(event.date, event.time), timeZone: CALENDAR_TIMEZONE },
+        end: { dateTime: addMinutesRfc3339(event.date, event.time, event.durationMinutes), timeZone: CALENDAR_TIMEZONE },
+      }),
+    }
+  );
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Calendar event update failed (${res.status}): ${body.slice(0, 200)}`);
+  }
+}
+
+/** Deletes a linked calendar event. Does nothing if calendarEventId is null. Treats already-gone as success. */
+export async function deleteCalendarEvent(env: GoogleCreds, calendarEventId: string | null): Promise<void> {
+  if (!calendarEventId) return;
+
+  const accessToken = await getAccessToken(env);
+  const res = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(calendarEventId)}`,
+    { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+
+  if (!res.ok && res.status !== 410 && res.status !== 404) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Calendar event delete failed (${res.status}): ${body.slice(0, 200)}`);
+  }
 }
