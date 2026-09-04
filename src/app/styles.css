@@ -1,13 +1,16 @@
 :root {
-  --bg: #f5f6f8;
+  --bg: #f7f7f5;
   --card: #ffffff;
-  --border: #e2e5ea;
-  --text: #1a1d23;
-  --muted: #6b7280;
-  --primary: #2f5ce0;
+  --border: #e7e5e0;
+  --text: #211f1c;
+  --muted: #8c887e;
+  --primary: #3d5ce0;
   --primary-text: #ffffff;
-  --danger: #d33f3f;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --danger: #c94a3a;
+  --card-shadow: 0 1px 2px rgba(30, 25, 15, 0.03);
+  --radius: 10px;
+  --radius-sm: 8px;
+  font-family: "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 * {
@@ -63,7 +66,7 @@ h2 {
 
 .sidebar nav a {
   padding: 0.5rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--text);
   text-decoration: none;
   font-size: 0.9rem;
@@ -71,7 +74,7 @@ h2 {
 
 .sidebar nav a.active,
 .sidebar nav a:hover {
-  background: #eef1fb;
+  background: #eef0fb;
   color: var(--primary);
 }
 
@@ -106,7 +109,7 @@ h2 {
   border: 1px solid var(--border);
   color: var(--text);
   padding: 0.4rem 0.6rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 1.1rem;
   line-height: 1;
 }
@@ -123,7 +126,7 @@ h2 {
 .table-scroll {
   overflow-x: auto;
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .table-scroll .data-table {
@@ -133,7 +136,8 @@ h2 {
 .card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
   padding: 1.25rem;
   margin-bottom: 1rem;
 }
@@ -168,7 +172,7 @@ select,
 textarea {
   padding: 0.5rem 0.6rem;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 0.9rem;
   font-family: inherit;
   background: #fff;
@@ -183,7 +187,7 @@ button {
   background: var(--primary);
   color: var(--primary-text);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 0.55rem 1rem;
   font-size: 0.9rem;
   font-weight: 600;
@@ -217,7 +221,8 @@ button.danger {
   border-collapse: collapse;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
   overflow: hidden;
 }
 
@@ -230,7 +235,7 @@ button.danger {
 }
 
 .data-table th {
-  background: #fafbfc;
+  background: #faf9f7;
   color: var(--muted);
   font-weight: 600;
   font-size: 0.78rem;
@@ -344,9 +349,9 @@ button.danger {
 }
 
 .status-chip.active {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--primary-text);
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--card);
 }
 
 .toggle-row {
@@ -358,7 +363,7 @@ button.danger {
 }
 
 .edit-row td {
-  background: #fafbfc;
+  background: #faf9f7;
   padding: 1rem;
 }
 
@@ -372,7 +377,8 @@ button.danger {
 .stat-tile {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
   padding: 1rem 1.25rem;
 }
 
@@ -399,7 +405,8 @@ button.danger {
 .chart-card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
   padding: 1.25rem;
   margin-bottom: 1.5rem;
 }
@@ -425,7 +432,7 @@ button.danger {
 .bar-chart-bar {
   width: 100%;
   max-width: 34px;
-  background: #2a78d6;
+  background: var(--primary);
   border-radius: 4px 4px 0 0;
   min-height: 2px;
   position: relative;
@@ -440,10 +447,6 @@ button.danger {
 .bar-chart-label {
   font-size: 0.72rem;
   color: var(--muted);
-}
-
-.event-row {
-  border-left: 3px solid var(--primary);
 }
 
 .event-row-header {
@@ -480,7 +483,8 @@ button.danger {
 .auth-card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
   padding: 2rem;
   width: 360px;
   display: flex;
