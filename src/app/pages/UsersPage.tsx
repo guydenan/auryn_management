@@ -10,6 +10,11 @@ export default function UsersPage() {
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
 
+  const [resetId, setResetId] = useState<number | null>(null);
+  const [resetValue, setResetValue] = useState("");
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
+
   function load() {
     api.get<User[]>("/users").then(setUsers);
   }
@@ -37,6 +42,35 @@ export default function UsersPage() {
   async function handleRoleChange(id: number, role: string) {
     await api.patch(`/users/${id}`, { role });
     load();
+  }
+
+  function startReset(id: number) {
+    setResetId(id);
+    setResetValue("");
+    setResetError(null);
+  }
+
+  function cancelReset() {
+    setResetId(null);
+    setResetValue("");
+    setResetError(null);
+  }
+
+  async function submitReset(id: number) {
+    setResetError(null);
+    if (resetValue.length < 8) {
+      setResetError("Password must be at least 8 characters");
+      return;
+    }
+    setResetting(true);
+    try {
+      await api.patch(`/users/${id}`, { password: resetValue });
+      cancelReset();
+    } catch (err) {
+      setResetError(err instanceof ApiError ? err.message : "Failed to reset password");
+    } finally {
+      setResetting(false);
+    }
   }
 
   return (
@@ -83,6 +117,7 @@ export default function UsersPage() {
             <th>Email</th>
             <th>Phone</th>
             <th>Role</th>
+            <th>Password</th>
             <th></th>
           </tr>
         </thead>
@@ -101,6 +136,33 @@ export default function UsersPage() {
                     </option>
                   ))}
                 </select>
+              </td>
+              <td>
+                {resetId === u.id ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem", minWidth: "180px" }}>
+                    <input
+                      type="password"
+                      placeholder="New password"
+                      minLength={8}
+                      autoFocus
+                      value={resetValue}
+                      onChange={(e) => setResetValue(e.target.value)}
+                    />
+                    <div style={{ display: "flex", gap: "0.5rem" }}>
+                      <button type="button" onClick={() => submitReset(u.id)} disabled={resetting}>
+                        {resetting ? "Saving…" : "Set"}
+                      </button>
+                      <button type="button" className="link-button" onClick={cancelReset}>
+                        Cancel
+                      </button>
+                    </div>
+                    {resetError && <div className="error-text">{resetError}</div>}
+                  </div>
+                ) : (
+                  <button type="button" className="link-button" onClick={() => startReset(u.id)}>
+                    Reset password
+                  </button>
+                )}
               </td>
               <td>
                 <button className="link-button danger" onClick={() => handleDelete(u.id)}>
