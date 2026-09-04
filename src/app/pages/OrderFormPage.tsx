@@ -1,0 +1,342 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useForm, useFieldArray } from "react-hook-form";
+import { api, ApiError } from "../lib/api";
+import type { Customer, EventContentItem, OrderDetail } from "../lib/types";
+import StatusBadge from "../components/StatusBadge";
+import { STATUSES, ORDER_SOURCES, EVENT_TYPES, toInclVat, type Status } from "../../shared/constants";
+
+type EventFormRow = {
+  id?: number;
+  name: string;
+  status: Status;
+  notes: string;
+  date: string;
+  time: string;
+  transportMinutes: number;
+  eventType: (typeof EVENT_TYPES)[number];
+  contentId: number;
+  durationMinutes: number;
+  priceExclVat: number;
+};
+
+type OrderFormValues = {
+  customerId: number;
+  name: string;
+  status: Status;
+  notes: string;
+  source: (typeof ORDER_SOURCES)[number];
+  events: EventFormRow[];
+};
+
+const emptyEvent: EventFormRow = {
+  name: "",
+  status: "Lead",
+  notes: "",
+  date: "",
+  time: "",
+  transportMinutes: 0,
+  eventType: "Talk",
+  contentId: 0,
+  durationMinutes: 60,
+  priceExclVat: 0,
+};
+
+export default function OrderFormPage() {
+  const { id } = useParams();
+  const isNew = !id;
+  const navigate = useNavigate();
+
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [contentOptions, setContentOptions] = useState<EventContentItem[]>([]);
+  const [invoices, setInvoices] = useState<OrderDetail["invoices"]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(!isNew);
+
+  const { register, control, handleSubmit, reset, watch } = useForm<OrderFormValues>({
+    defaultValues: { customerId: 0, name: "", status: "Lead", notes: "", source: "Company", events: [emptyEvent] },
+  });
+  const { fields, append, remove } = useFieldArray({ control, name: "events" });
+  const watchedEvents = watch("events");
+  const currentStatus = watch("status");
+
+  useEffect(() => {
+    api.get<Customer[]>("/customers").then(setCustomers);
+    api.get<EventContentItem[]>("/event-content").then(setContentOptions);
+  }, []);
+
+  useEffect(() => {
+    if (isNew) return;
+    api.get<OrderDetail>(`/orders/${id}`).then((order) => {
+      reset({
+        customerId: order.customerId,
+        name: order.name,
+        status: order.status,
+        notes: order.notes ?? "",
+        source: order.source,
+        events: order.events.map((e) => ({
+          id: e.id,
+          name: e.name,
+          status: e.status,
+          notes: e.notes ?? "",
+          date: e.date,
+          time: e.time,
+          transportMinutes: e.transportMinutes,
+          eventType: e.eventType,
+          contentId: e.contentId,
+          durationMinutes: e.durationMinutes,
+          priceExclVat: e.priceExclVat,
+        })),
+      });
+      setInvoices(order.invoices);
+      setLoading(false);
+    });
+  }, [id, isNew, reset]);
+
+  async function onSubmit(values: OrderFormValues) {
+    setError(null);
+    setSaving(true);
+    const payload = {
+      customerId: Number(values.customerId),
+      name: values.name,
+      status: values.status,
+      notes: values.notes || undefined,
+      source: values.source,
+      events: values.events.map((e) => ({
+        ...(e.id ? { id: e.id } : {}),
+        name: e.name,
+        status: e.status,
+        notes: e.notes || undefined,
+        date: e.date,
+        time: e.time,
+        transportMinutes: Number(e.transportMinutes),
+        eventType: e.eventType,
+        contentId: Number(e.contentId),
+        durationMinutes: Number(e.durationMinutes),
+        priceExclVat: Number(e.priceExclVat),
+      })),
+    };
+    try {
+      if (isNew) {
+        const created = await api.post<{ id: number }>("/orders", payload);
+        navigate(`/orders/${created.id}`);
+      } else {
+        await api.patch(`/orders/${id}`, payload);
+        navigate("/orders");
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to save order");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !id) return;
+    const formData = new FormData();
+    formData.append("file", file);
+    const invoice = await api.post<OrderDetail["invoices"][number]>(`/orders/${id}/invoices`, formData);
+    setInvoices((prev) => [invoice, ...prev]);
+    e.target.value = "";
+  }
+
+  async function handleDeleteInvoice(invoiceId: number) {
+    await api.delete(`/invoices/${invoiceId}`);
+    setInvoices((prev) => prev.filter((inv) => inv.id !== invoiceId));
+  }
+
+  if (loading) return <div className="page-loading">Loading…</div>;
+
+  const totalExclVat = watchedEvents.reduce((sum, e) => sum + (Number(e.priceExclVat) || 0), 0);
+  const totalInclVat = watchedEvents.reduce((sum, e) => sum + toInclVat(Number(e.priceExclVat) || 0), 0);
+
+  return (
+    <div>
+      <div className="page-header">
+        <h1>{isNew ? "New order" : "Edit order"}</h1>
+        {!isNew && <StatusBadge status={currentStatus} />}
+      </div>
+
+      <form onSubmit={handleSubmit(onSubmit)}>
+        <div className="card form-grid">
+          <label>
+            Order name *
+            <input {...register("name", { required: true })} />
+          </label>
+          <label>
+            Customer *
+            <select {...register("customerId", { required: true, valueAsNumber: true })}>
+              <option value={0} disabled>
+                Select a customer
+              </option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.displayName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Status *
+            <select {...register("status")}>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Source *
+            <select {...register("source")}>
+              {ORDER_SOURCES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="span-2">
+            Notes
+            <textarea {...register("notes")} rows={2} />
+          </label>
+        </div>
+
+        <div className="page-header">
+          <h2>Events</h2>
+          <button type="button" onClick={() => append(emptyEvent)}>
+            Add event
+          </button>
+        </div>
+
+        {fields.map((field, index) => (
+          <div key={field.id} className="card event-row">
+            <div className="event-row-header">
+              <strong>Event {index + 1}</strong>
+              <button type="button" className="link-button danger" onClick={() => remove(index)}>
+                Remove
+              </button>
+            </div>
+            <div className="form-grid">
+              <label>
+                Name *
+                <input {...register(`events.${index}.name`, { required: true })} />
+              </label>
+              <label>
+                Status *
+                <select {...register(`events.${index}.status`)}>
+                  {STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Date *
+                <input type="date" {...register(`events.${index}.date`, { required: true })} />
+              </label>
+              <label>
+                Time *
+                <input type="time" {...register(`events.${index}.time`, { required: true })} />
+              </label>
+              <label>
+                Transport time (minutes) *
+                <input type="number" min={0} {...register(`events.${index}.transportMinutes`, { required: true, valueAsNumber: true })} />
+              </label>
+              <label>
+                Event type *
+                <select {...register(`events.${index}.eventType`)}>
+                  {EVENT_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Content *
+                <select {...register(`events.${index}.contentId`, { required: true, valueAsNumber: true })}>
+                  <option value={0} disabled>
+                    Select content
+                  </option>
+                  {contentOptions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.language})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Duration (minutes) *
+                <input type="number" min={1} {...register(`events.${index}.durationMinutes`, { required: true, valueAsNumber: true })} />
+              </label>
+              <label>
+                Price excl. VAT *
+                <input type="number" min={0} step="0.01" {...register(`events.${index}.priceExclVat`, { required: true, valueAsNumber: true })} />
+              </label>
+              <label>
+                Price incl. VAT (18%)
+                <input type="text" readOnly value={`₪${toInclVat(Number(watchedEvents[index]?.priceExclVat) || 0).toFixed(2)}`} />
+              </label>
+              <label className="span-2">
+                Notes
+                <textarea rows={2} {...register(`events.${index}.notes`)} />
+              </label>
+            </div>
+          </div>
+        ))}
+
+        <div className="card totals-card">
+          <div>
+            <span className="muted">Events</span> {watchedEvents.length}
+          </div>
+          <div>
+            <span className="muted">Total excl. VAT</span> ₪{totalExclVat.toFixed(2)}
+          </div>
+          <div>
+            <span className="muted">Total incl. VAT</span> ₪{totalInclVat.toFixed(2)}
+          </div>
+        </div>
+
+        {error && <div className="error-text">{error}</div>}
+        <button type="submit" disabled={saving}>
+          {saving ? "Saving…" : "Save order"}
+        </button>
+      </form>
+
+      {!isNew && (
+        <div className="invoices-section">
+          <h2>Invoices</h2>
+          <input type="file" onChange={handleUpload} />
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Uploaded</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {invoices.map((inv) => (
+                <tr key={inv.id}>
+                  <td>
+                    <a href={`/api/invoices/${inv.id}/download`}>{inv.fileName}</a>
+                  </td>
+                  <td>{new Date(inv.uploadedAt).toLocaleString()}</td>
+                  <td>
+                    <button className="link-button danger" onClick={() => handleDeleteInvoice(inv.id)}>
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

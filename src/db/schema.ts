@@ -1,0 +1,108 @@
+import { sql } from "drizzle-orm";
+import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { STATUSES, CUSTOMER_TYPES, ORDER_SOURCES, EVENT_TYPES, LANGUAGES, USER_ROLES } from "../shared/constants";
+
+export { STATUSES, CUSTOMER_TYPES, ORDER_SOURCES, EVENT_TYPES, LANGUAGES, USER_ROLES };
+
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  phone: text("phone"),
+  passwordHash: text("password_hash").notNull(),
+  role: text("role", { enum: USER_ROLES }).notNull().default("staff"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const sessions = sqliteTable("sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: text("expires_at").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const customers = sqliteTable("customers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  displayName: text("display_name").notNull(),
+  invoiceName: text("invoice_name"),
+  taxId: text("tax_id").notNull(),
+  type: text("type", { enum: CUSTOMER_TYPES }).notNull(),
+  streetAddress: text("street_address"),
+  city: text("city"),
+  zip: text("zip"),
+  phone: text("phone"),
+  email: text("email").notNull(),
+  commissionRate: real("commission_rate"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const contacts = sqliteTable("contacts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  customerId: integer("customer_id")
+    .notNull()
+    .references(() => customers.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  phone: text("phone"),
+  email: text("email"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const eventContent = sqliteTable("event_content", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  language: text("language", { enum: LANGUAGES }).notNull(),
+});
+
+export const orders = sqliteTable("orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  customerId: integer("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  name: text("name").notNull(),
+  status: text("status", { enum: STATUSES }).notNull().default("Lead"),
+  notes: text("notes"),
+  source: text("source", { enum: ORDER_SOURCES }).notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const events = sqliteTable("events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  status: text("status", { enum: STATUSES }).notNull().default("Lead"),
+  notes: text("notes"),
+  date: text("date").notNull(),
+  time: text("time").notNull(),
+  transportMinutes: integer("transport_minutes").notNull(),
+  eventType: text("event_type", { enum: EVENT_TYPES }).notNull(),
+  contentId: integer("content_id")
+    .notNull()
+    .references(() => eventContent.id),
+  durationMinutes: integer("duration_minutes").notNull(),
+  priceExclVat: real("price_excl_vat").notNull(),
+  priceInclVat: real("price_incl_vat").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const invoices = sqliteTable("invoices", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  r2Key: text("r2_key").notNull(),
+  fileName: text("file_name").notNull(),
+  contentType: text("content_type"),
+  sizeBytes: integer("size_bytes"),
+  uploadedBy: integer("uploaded_by").references(() => users.id),
+  uploadedAt: text("uploaded_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});

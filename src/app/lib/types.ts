@@ -1,0 +1,88 @@
+import type { Status, CustomerType, OrderSource, EventType, Language, UserRole } from "../../shared/constants";
+
+export type User = {
+  id: number;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: UserRole;
+  createdAt?: string;
+};
+
+export type Customer = {
+  id: number;
+  displayName: string;
+  invoiceName?: string | null;
+  taxId: string;
+  type: CustomerType;
+  streetAddress?: string | null;
+  city?: string | null;
+  zip?: string | null;
+  phone?: string | null;
+  email: string;
+  commissionRate?: number | null;
+  createdAt: string;
+};
+
+export type Contact = {
+  id: number;
+  customerId: number;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+};
+
+export type CustomerDetail = Customer & { contacts: Contact[] };
+
+export type EventContentItem = {
+  id: number;
+  name: string;
+  language: Language;
+};
+
+export type EventRow = {
+  id: number;
+  orderId: number;
+  name: string;
+  status: Status;
+  notes?: string | null;
+  date: string;
+  time: string;
+  transportMinutes: number;
+  eventType: EventType;
+  contentId: number;
+  contentName?: string | null;
+  contentLanguage?: Language | null;
+  durationMinutes: number;
+  priceExclVat: number;
+  priceInclVat: number;
+};
+
+export type Invoice = {
+  id: number;
+  orderId: number;
+  fileName: string;
+  contentType?: string | null;
+  sizeBytes?: number | null;
+  uploadedAt: string;
+};
+
+export type OrderListItem = {
+  id: number;
+  customerId: number;
+  customerName: string;
+  name: string;
+  status: Status;
+  notes?: string | null;
+  source: OrderSource;
+  createdAt: string;
+  numberOfEvents: number;
+  totalExclVat: number;
+  totalInclVat: number;
+};
+
+export type OrderDetail = Omit<OrderListItem, "customerName"> & {
+  customer: Customer;
+  events: EventRow[];
+  invoices: Invoice[];
+};
