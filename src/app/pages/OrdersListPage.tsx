@@ -13,6 +13,7 @@ export default function OrdersListPage() {
   const [customerFilter, setCustomerFilter] = useState<string>("All");
   const [nameFilter, setNameFilter] = useState("");
   const [upcomingOnly, setUpcomingOnly] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
     api
@@ -36,6 +37,13 @@ export default function OrdersListPage() {
     return rows;
   }, [orders, statusFilter, sourceFilter, customerFilter, nameFilter, upcomingOnly]);
 
+  const activeFilterCount =
+    (statusFilter !== "All" ? 1 : 0) +
+    (sourceFilter !== "All" ? 1 : 0) +
+    (customerFilter !== "All" ? 1 : 0) +
+    (nameFilter.trim() ? 1 : 0) +
+    (upcomingOnly ? 0 : 1); // upcomingOnly=true is the default, so only count when turned off
+
   return (
     <div>
       <div className="page-header">
@@ -45,57 +53,63 @@ export default function OrdersListPage() {
         </Link>
       </div>
 
-      <div className="status-chips">
-        <button
-          type="button"
-          className={`status-chip ${statusFilter === "All" ? "active" : ""}`}
-          onClick={() => setStatusFilter("All")}
-        >
-          All
-        </button>
-        {STATUSES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            className={`status-chip ${statusFilter === s ? "active" : ""}`}
-            onClick={() => setStatusFilter(s)}
-          >
-            {s}
-          </button>
-        ))}
-      </div>
+      <button type="button" className="filters-toggle" onClick={() => setFiltersOpen((v) => !v)}>
+        Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""} {filtersOpen ? "▲" : "▼"}
+      </button>
 
-      <div className="filter-bar filter-row">
-        <label className="toggle-row">
-          <input type="checkbox" checked={upcomingOnly} onChange={(e) => setUpcomingOnly(e.target.checked)} />
-          Upcoming only
-        </label>
-        <label>
-          Source
-          <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value as OrderSource | "All")}>
-            <option value="All">All</option>
-            {ORDER_SOURCES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Customer
-          <select value={customerFilter} onChange={(e) => setCustomerFilter(e.target.value)}>
-            <option value="All">All</option>
-            {customerNames.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Order name
-          <input placeholder="Search…" value={nameFilter} onChange={(e) => setNameFilter(e.target.value)} />
-        </label>
+      <div className={`filters-section ${filtersOpen ? "open" : ""}`}>
+        <div className="status-chips">
+          <button
+            type="button"
+            className={`status-chip ${statusFilter === "All" ? "active" : ""}`}
+            onClick={() => setStatusFilter("All")}
+          >
+            All
+          </button>
+          {STATUSES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={`status-chip ${statusFilter === s ? "active" : ""}`}
+              onClick={() => setStatusFilter(s)}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+
+        <div className="filter-bar filter-row">
+          <label className="toggle-row">
+            <input type="checkbox" checked={upcomingOnly} onChange={(e) => setUpcomingOnly(e.target.checked)} />
+            Upcoming only
+          </label>
+          <label>
+            Source
+            <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value as OrderSource | "All")}>
+              <option value="All">All</option>
+              {ORDER_SOURCES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Customer
+            <select value={customerFilter} onChange={(e) => setCustomerFilter(e.target.value)}>
+              <option value="All">All</option>
+              {customerNames.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Order name
+            <input placeholder="Search…" value={nameFilter} onChange={(e) => setNameFilter(e.target.value)} />
+          </label>
+        </div>
       </div>
 
       {loading ? (

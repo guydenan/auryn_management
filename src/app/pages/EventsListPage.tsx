@@ -34,6 +34,7 @@ export default function EventsListPage() {
   const [dateFrom, setDateFrom] = useState(todayIso());
   const [dateTo, setDateTo] = useState("");
   const [sortDir, setSortDir] = useState<"nearest" | "oldest">("nearest");
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draft, setDraft] = useState<EditDraft | null>(null);
@@ -70,6 +71,13 @@ export default function EventsListPage() {
     });
     return sorted;
   }, [events, statusFilter, typeFilter, customerFilter, dateFrom, dateTo, sortDir]);
+
+  const activeFilterCount =
+    (statusFilter !== "All" ? 1 : 0) +
+    (typeFilter !== "All" ? 1 : 0) +
+    (customerFilter !== "All" ? 1 : 0) +
+    (dateFrom !== todayIso() ? 1 : 0) +
+    (dateTo ? 1 : 0);
 
   function startEdit(e: EventListItem) {
     setEditingId(e.id);
@@ -127,63 +135,69 @@ export default function EventsListPage() {
         <h1>Events Schedule</h1>
       </div>
 
-      <div className="filter-bar filter-row">
-        <label>
-          Status
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as Status | "All")}>
-            <option value="All">All</option>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Type
-          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as EventType | "All")}>
-            <option value="All">All</option>
-            {EVENT_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Customer
-          <select
-            value={customerFilter}
-            onChange={(e) => setCustomerFilter(e.target.value === "All" ? "All" : Number(e.target.value))}
+      <button type="button" className="filters-toggle" onClick={() => setFiltersOpen((v) => !v)}>
+        Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""} {filtersOpen ? "▲" : "▼"}
+      </button>
+
+      <div className={`filters-section ${filtersOpen ? "open" : ""}`}>
+        <div className="filter-bar filter-row">
+          <label>
+            Status
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as Status | "All")}>
+              <option value="All">All</option>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Type
+            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as EventType | "All")}>
+              <option value="All">All</option>
+              {EVENT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Customer
+            <select
+              value={customerFilter}
+              onChange={(e) => setCustomerFilter(e.target.value === "All" ? "All" : Number(e.target.value))}
+            >
+              <option value="All">All</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.displayName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            From date
+            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+          </label>
+          <label>
+            To date
+            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              setDateFrom("");
+              setDateTo("");
+            }}
           >
-            <option value="All">All</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.displayName}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          From date
-          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-        </label>
-        <label>
-          To date
-          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-        </label>
-        <button
-          type="button"
-          onClick={() => {
-            setDateFrom("");
-            setDateTo("");
-          }}
-        >
-          Show all (incl. past)
-        </button>
-        <button type="button" onClick={() => setSortDir((d) => (d === "nearest" ? "oldest" : "nearest"))}>
-          {sortDir === "nearest" ? "Nearest first" : "Oldest first"}
-        </button>
+            Show all (incl. past)
+          </button>
+          <button type="button" onClick={() => setSortDir((d) => (d === "nearest" ? "oldest" : "nearest"))}>
+            {sortDir === "nearest" ? "Nearest first" : "Oldest first"}
+          </button>
+        </div>
       </div>
 
       {loading ? (

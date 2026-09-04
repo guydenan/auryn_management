@@ -276,6 +276,10 @@ button.danger {
   margin-bottom: 1rem;
 }
 
+.filters-toggle {
+  display: none;
+}
+
 .filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -560,5 +564,19 @@ button.danger {
 
   .bar-chart {
     min-width: 520px;
+  }
+
+  .filters-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    margin-bottom: 0.75rem;
+  }
+
+  .filters-section:not(.open) {
+    display: none;
   }
 }

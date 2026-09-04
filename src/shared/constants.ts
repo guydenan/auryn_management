@@ -12,7 +12,7 @@ export type Status = (typeof STATUSES)[number];
 export const CUSTOMER_TYPES = ["Agency", "Company", "Private"] as const;
 export type CustomerType = (typeof CUSTOMER_TYPES)[number];
 
-export const ORDER_SOURCES = ["Agency", "Company", "Free"] as const;
+export const ORDER_SOURCES = ["Agency", "Direct", "Free"] as const;
 export type OrderSource = (typeof ORDER_SOURCES)[number];
 
 export const EVENT_TYPES = ["Talk", "Panel", "Anchor", "Other"] as const;

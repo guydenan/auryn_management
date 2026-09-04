@@ -55,7 +55,7 @@ export default function OrderFormPage() {
   const [loading, setLoading] = useState(!isNew);
 
   const { register, control, handleSubmit, reset, watch } = useForm<OrderFormValues>({
-    defaultValues: { customerId: 0, name: "", status: "Lead", notes: "", source: "Company", events: [emptyEvent] },
+    defaultValues: { customerId: 0, name: "", status: "Lead", notes: "", source: "Direct", events: [emptyEvent] },
   });
   const { fields, append, remove } = useFieldArray({ control, name: "events" });
   const watchedEvents = watch("events");
