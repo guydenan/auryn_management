@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import type { EventListItem, Customer, EventContentItem } from "../lib/types";
-import StatusBadge from "../components/StatusBadge";
+import StatusSelect from "../components/StatusSelect";
 import { formatDate } from "../lib/format";
 import { STATUSES, EVENT_TYPES, type Status, type EventType } from "../../shared/constants";
 
@@ -41,6 +41,7 @@ export default function EventsListPage() {
   const [draft, setDraft] = useState<EditDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
 
   function load() {
     setLoading(true);
@@ -79,6 +80,19 @@ export default function EventsListPage() {
     (customerFilter !== "All" ? 1 : 0) +
     (dateFrom !== todayIso() ? 1 : 0) +
     (dateTo ? 1 : 0);
+
+  async function quickStatusChange(id: number, status: Status) {
+    const previous = events;
+    setEvents((rows) => rows.map((r) => (r.id === id ? { ...r, status } : r)));
+    setStatusUpdatingId(id);
+    try {
+      await api.patch(`/events/${id}`, { status });
+    } catch {
+      setEvents(previous);
+    } finally {
+      setStatusUpdatingId(null);
+    }
+  }
 
   function startEdit(e: EventListItem) {
     setEditingId(e.id);
@@ -315,7 +329,11 @@ export default function EventsListPage() {
                     <span className="name-chip">{e.customerName}</span>
                   </td>
                   <td>
-                    <StatusBadge status={e.status} />
+                    <StatusSelect
+                      value={e.status}
+                      disabled={statusUpdatingId === e.id}
+                      onChange={(status) => quickStatusChange(e.id, status)}
+                    />
                   </td>
                   <td>{e.eventType}</td>
                   <td>{e.contentName ?? "—"}</td>

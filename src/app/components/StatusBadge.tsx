@@ -1,6 +1,6 @@
 import type { Status } from "../../shared/constants";
 
-const COLORS: Record<Status, string> = {
+export const STATUS_COLORS: Record<Status, string> = {
   Lead: "blue",
   Invited: "orange",
   Complete: "aqua",
@@ -11,5 +11,5 @@ const COLORS: Record<Status, string> = {
 };
 
 export default function StatusBadge({ status }: { status: Status }) {
-  return <span className={`badge badge-${COLORS[status]}`}>{status}</span>;
+  return <span className={`badge badge-${STATUS_COLORS[status]}`}>{status}</span>;
 }
