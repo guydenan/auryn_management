@@ -10,7 +10,8 @@
   --card-shadow: 0 1px 2px rgba(30, 25, 15, 0.03);
   --radius: 10px;
   --radius-sm: 8px;
-  font-family: "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: "Public Sans", "Heebo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif;
 }
 
 * {
@@ -317,6 +318,26 @@ button.danger {
 
 .when-edit input {
   width: 100%;
+}
+
+.order-name-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: #eef0fb;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 0.85rem;
+  text-decoration: none;
+  unicode-bidi: plaintext;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-name-chip:hover {
+  background: #e3e6fa;
 }
 
 .row-num {
