@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import type { EventListItem, Customer, EventContentItem } from "../lib/types";
 import StatusBadge from "../components/StatusBadge";
+import { formatDate } from "../lib/format";
 import { STATUSES, EVENT_TYPES, type Status, type EventType } from "../../shared/constants";
 
 function todayIso() {
@@ -208,8 +209,7 @@ export default function EventsListPage() {
           <thead>
             <tr>
               <th className="row-num">#</th>
-              <th>Date</th>
-              <th>Time</th>
+              <th>When</th>
               <th>Event</th>
               <th>Order</th>
               <th>Customer</th>
@@ -228,10 +228,10 @@ export default function EventsListPage() {
                 <tr key={e.id} className="edit-row">
                   <td className="row-num">{idx + 1}</td>
                   <td>
-                    <input type="date" value={draft.date} onChange={(ev) => setDraft({ ...draft, date: ev.target.value })} />
-                  </td>
-                  <td>
-                    <input type="time" value={draft.time} onChange={(ev) => setDraft({ ...draft, time: ev.target.value })} />
+                    <div className="when-edit">
+                      <input type="date" value={draft.date} onChange={(ev) => setDraft({ ...draft, date: ev.target.value })} />
+                      <input type="time" value={draft.time} onChange={(ev) => setDraft({ ...draft, time: ev.target.value })} />
+                    </div>
                   </td>
                   <td>
                     <input value={draft.name} onChange={(ev) => setDraft({ ...draft, name: ev.target.value })} />
@@ -299,8 +299,10 @@ export default function EventsListPage() {
               ) : (
                 <tr key={e.id}>
                   <td className="row-num">{idx + 1}</td>
-                  <td>{e.date}</td>
-                  <td>{e.time}</td>
+                  <td className="when-cell">
+                    <div>{formatDate(e.date)}</div>
+                    <div className="muted">{e.time}</div>
+                  </td>
                   <td>{e.name}</td>
                   <td>
                     <Link to={`/orders/${e.orderId}`}>{e.orderName}</Link>
@@ -324,7 +326,7 @@ export default function EventsListPage() {
             )}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={13} className="muted">
+                <td colSpan={12} className="muted">
                   No events match these filters.
                 </td>
               </tr>

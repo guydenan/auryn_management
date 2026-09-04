@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import type { OrderListItem } from "../lib/types";
 import StatusBadge from "../components/StatusBadge";
+import { formatDate } from "../lib/format";
 import { STATUSES, ORDER_SOURCES, type Status, type OrderSource } from "../../shared/constants";
 
 export default function OrdersListPage() {
@@ -146,7 +147,7 @@ export default function OrdersListPage() {
                 <td>{o.numberOfEvents}</td>
                 <td>₪{o.totalExclVat.toFixed(2)}</td>
                 <td>₪{o.totalInclVat.toFixed(2)}</td>
-                <td>{o.nextEventDate ?? "—"}</td>
+                <td className="when-cell">{o.nextEventDate ? formatDate(o.nextEventDate) : "—"}</td>
                 <td>{new Date(o.createdAt).toLocaleDateString()}</td>
               </tr>
             ))}
