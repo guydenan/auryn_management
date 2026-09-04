@@ -54,12 +54,21 @@ npm run db:migrate:remote
 npm run deploy
 ```
 
+## Secrets & credentials
+
+API keys, client secrets, and tokens (Google OAuth, Green Invoice, etc.) are **never** pasted into a chat/AI session and never committed to git. There are two places they live instead:
+
+- **Local dev**: copy `.dev.vars.example` to `.dev.vars` (gitignored) and fill in real values yourself in a text editor. `wrangler dev` / `vite dev` read it automatically and expose the values as `env.*` bindings.
+- **Production (the real deployed Worker)**: run `npx wrangler secret put <NAME>` yourself in your own terminal — it prompts for the value interactively, so it's typed straight into Cloudflare and never appears in this conversation or in any file. Example: `npx wrangler secret put GOOGLE_CLIENT_ID`.
+
+Once secrets are in place, the code that reads them (e.g. `src/api/integrations/calendar.ts`) is wired up as a normal code change — no need to ever type the secret values themselves anywhere Claude can see.
+
 ## Phase 2 — not yet wired up
 
 Two integrations are scoped but stubbed (see `src/api/integrations/`) because they need credentials only you can provide:
 
-- **Gmail Calendar sync** — create a Google Cloud project + OAuth client with the Calendar scope, connected to the team Gmail account. Once you have a client id/secret/refresh token, they get set as Worker secrets (`npx wrangler secret put GOOGLE_CLIENT_ID`, etc.) and `syncEventToCalendar` gets implemented and called from the events route.
-- **Green Invoice / Morning** — get an API key from your account. Once available, set it as a Worker secret and `createInvoiceForOrder` gets implemented, triggered when an order's status moves to "Send Invoice".
+- **Gmail Calendar sync** — create a Google Cloud project + OAuth client with the Calendar scope, connected to the team Gmail account. Needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (see "Secrets & credentials" above for how to provide them safely). Once set, `syncEventToCalendar` gets implemented and called from the events route.
+- **Green Invoice / Morning** — get an API key from your account, provide it the same way. Once available, `createInvoiceForOrder` gets implemented, triggered when an order's status moves to "Send Invoice".
 
 ## Notes on data model
 - Order totals (event count, price excl./incl. VAT) are computed live from the order's events, not stored — they can never drift out of sync.

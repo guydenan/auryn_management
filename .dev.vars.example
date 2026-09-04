@@ -1,0 +1,7 @@
+# Copy this file to .dev.vars (gitignored, never committed) and fill in real values
+# for local development. In production these are set as Worker secrets instead
+# (see README.md) — never pasted into chat, never committed to git.
+
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REFRESH_TOKEN=
