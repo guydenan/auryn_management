@@ -303,11 +303,17 @@ export default function EventsListPage() {
                     <div>{formatDate(e.date)}</div>
                     <div className="muted">{e.time}</div>
                   </td>
-                  <td>{e.name}</td>
                   <td>
-                    <Link to={`/orders/${e.orderId}`}>{e.orderName}</Link>
+                    <span className="name-chip">{e.name}</span>
                   </td>
-                  <td>{e.customerName}</td>
+                  <td>
+                    <Link to={`/orders/${e.orderId}`} className="order-name-chip">
+                      {e.orderName}
+                    </Link>
+                  </td>
+                  <td>
+                    <span className="name-chip">{e.customerName}</span>
+                  </td>
                   <td>
                     <StatusBadge status={e.status} />
                   </td>

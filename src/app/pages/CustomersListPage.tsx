@@ -137,7 +137,9 @@ export default function CustomersListPage() {
               <tr key={c.id}>
                 <td className="row-num">{idx + 1}</td>
                 <td>
-                  <Link to={`/customers/${c.id}`}>{c.displayName}</Link>
+                  <Link to={`/customers/${c.id}`} className="order-name-chip">
+                    {c.displayName}
+                  </Link>
                 </td>
                 <td>{c.type}</td>
                 <td>{c.taxId}</td>

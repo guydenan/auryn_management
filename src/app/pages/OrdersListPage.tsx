@@ -141,7 +141,9 @@ export default function OrdersListPage() {
                     {o.name}
                   </Link>
                 </td>
-                <td>{o.customerName}</td>
+                <td>
+                  <span className="name-chip">{o.customerName}</span>
+                </td>
                 <td>
                   <StatusBadge status={o.status} />
                 </td>

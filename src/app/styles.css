@@ -340,6 +340,21 @@ button.danger {
   background: #e3e6fa;
 }
 
+.name-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: #f1efe9;
+  color: var(--text);
+  font-weight: 500;
+  font-size: 0.85rem;
+  unicode-bidi: plaintext;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .row-num {
   width: 2.5rem;
   color: var(--muted);
