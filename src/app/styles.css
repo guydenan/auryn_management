@@ -244,6 +244,21 @@ button.danger {
   margin-bottom: 1rem;
 }
 
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-end;
+}
+
+.filter-row label {
+  min-width: 150px;
+}
+
+.filter-row button {
+  height: 2.1rem;
+}
+
 .event-row {
   border-left: 3px solid var(--primary);
 }

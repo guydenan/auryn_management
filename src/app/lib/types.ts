@@ -58,6 +58,12 @@ export type EventRow = {
   priceInclVat: number;
 };
 
+export type EventListItem = EventRow & {
+  orderName: string;
+  customerId: number;
+  customerName: string;
+};
+
 export type Invoice = {
   id: number;
   orderId: number;

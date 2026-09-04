@@ -1,12 +1,43 @@
 import { Hono } from "hono";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
-import { events, STATUSES, EVENT_TYPES } from "../../db/schema";
+import { events, orders, customers, eventContent, STATUSES, EVENT_TYPES } from "../../db/schema";
 import { toInclVat } from "../lib/vat";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
+
+app.get("/", async (c) => {
+  const db = getDb(c.env.DB);
+  const rows = await db
+    .select({
+      id: events.id,
+      orderId: events.orderId,
+      orderName: orders.name,
+      customerId: orders.customerId,
+      customerName: customers.displayName,
+      name: events.name,
+      status: events.status,
+      notes: events.notes,
+      date: events.date,
+      time: events.time,
+      transportMinutes: events.transportMinutes,
+      eventType: events.eventType,
+      contentId: events.contentId,
+      contentName: eventContent.name,
+      contentLanguage: eventContent.language,
+      durationMinutes: events.durationMinutes,
+      priceExclVat: events.priceExclVat,
+      priceInclVat: events.priceInclVat,
+    })
+    .from(events)
+    .innerJoin(orders, eq(events.orderId, orders.id))
+    .innerJoin(customers, eq(orders.customerId, customers.id))
+    .leftJoin(eventContent, eq(events.contentId, eventContent.id))
+    .orderBy(sql`${events.date} DESC, ${events.time} DESC`);
+  return c.json(rows);
+});
 
 const updateSchema = z.object({
   name: z.string().min(1).optional(),

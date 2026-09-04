@@ -18,6 +18,9 @@ export default function DashboardLayout() {
           <NavLink to="/orders" className={({ isActive }) => (isActive ? "active" : "")}>
             Orders
           </NavLink>
+          <NavLink to="/events" className={({ isActive }) => (isActive ? "active" : "")}>
+            Events
+          </NavLink>
           <NavLink to="/customers" className={({ isActive }) => (isActive ? "active" : "")}>
             Customers
           </NavLink>

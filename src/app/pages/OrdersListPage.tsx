@@ -1,14 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import type { OrderListItem } from "../lib/types";
 import StatusBadge from "../components/StatusBadge";
-import { STATUSES, type Status } from "../../shared/constants";
+import { STATUSES, ORDER_SOURCES, type Status, type OrderSource } from "../../shared/constants";
 
 export default function OrdersListPage() {
   const [orders, setOrders] = useState<OrderListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<Status | "All">("All");
+  const [sourceFilter, setSourceFilter] = useState<OrderSource | "All">("All");
+  const [customerFilter, setCustomerFilter] = useState<string>("All");
+  const [nameFilter, setNameFilter] = useState("");
 
   useEffect(() => {
     api
@@ -17,7 +20,19 @@ export default function OrdersListPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const filtered = statusFilter === "All" ? orders : orders.filter((o) => o.status === statusFilter);
+  const customerNames = useMemo(() => Array.from(new Set(orders.map((o) => o.customerName))).sort(), [orders]);
+
+  const filtered = useMemo(() => {
+    let rows = orders;
+    if (statusFilter !== "All") rows = rows.filter((o) => o.status === statusFilter);
+    if (sourceFilter !== "All") rows = rows.filter((o) => o.source === sourceFilter);
+    if (customerFilter !== "All") rows = rows.filter((o) => o.customerName === customerFilter);
+    if (nameFilter.trim()) {
+      const needle = nameFilter.trim().toLowerCase();
+      rows = rows.filter((o) => o.name.toLowerCase().includes(needle));
+    }
+    return rows;
+  }, [orders, statusFilter, sourceFilter, customerFilter, nameFilter]);
 
   return (
     <div>
@@ -28,7 +43,7 @@ export default function OrdersListPage() {
         </Link>
       </div>
 
-      <div className="filter-bar">
+      <div className="filter-bar filter-row">
         <label>
           Status
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as Status | "All")}>
@@ -39,6 +54,32 @@ export default function OrdersListPage() {
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          Source
+          <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value as OrderSource | "All")}>
+            <option value="All">All</option>
+            {ORDER_SOURCES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Customer
+          <select value={customerFilter} onChange={(e) => setCustomerFilter(e.target.value)}>
+            <option value="All">All</option>
+            {customerNames.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Order name
+          <input placeholder="Search…" value={nameFilter} onChange={(e) => setNameFilter(e.target.value)} />
         </label>
       </div>
 
@@ -75,6 +116,13 @@ export default function OrdersListPage() {
                 <td>{new Date(o.createdAt).toLocaleDateString()}</td>
               </tr>
             ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={8} className="muted">
+                  No orders match these filters.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       )}
