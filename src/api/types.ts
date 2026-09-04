@@ -9,6 +9,9 @@ export type Bindings = {
   DB: D1Database;
   INVOICES_BUCKET: R2Bucket;
   ASSETS: Fetcher;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_REFRESH_TOKEN?: string;
 };
 
 export type Variables = {
