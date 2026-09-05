@@ -278,7 +278,7 @@ export default function EventsListPage() {
                   />
                 </td>
                 <td>{e.eventType}</td>
-                <td>{e.contentName ?? "—"}</td>
+                <td className="content-cell">{e.contentName ?? "—"}</td>
                 <td>{e.venue ?? "—"}</td>
                 <td>{e.durationMinutes} min</td>
                 <td>₪{e.priceExclVat.toFixed(2)}</td>
