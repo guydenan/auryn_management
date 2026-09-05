@@ -83,6 +83,12 @@ function formatDdMmYyyy(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
+/** Reduces a price by the customer's commission rate (a percentage, e.g. 20 for 20%), if set. */
+function applyCommission(price: number, commissionRate?: number | null): number {
+  if (!commissionRate || commissionRate <= 0) return price;
+  return Math.round(price * (1 - commissionRate / 100) * 100) / 100;
+}
+
 export type CustomerForInvoicing = {
   displayName: string;
   invoiceName?: string | null;
@@ -93,6 +99,7 @@ export type CustomerForInvoicing = {
   city?: string | null;
   zip?: string | null;
   documentType?: DocumentType | null;
+  commissionRate?: number | null;
 };
 
 export type EventForInvoicing = {
@@ -155,7 +162,7 @@ function buildOrderPayload(order: OrderForInvoicing, type: number, description: 
     income: order.events.map((e) => ({
       description: `אירוע ${e.contentName} מתאריך ${formatDdMmYyyy(e.date)}`,
       quantity: "1",
-      price: String(e.priceExclVat),
+      price: String(applyCommission(e.priceExclVat, order.customer.commissionRate)),
       currency: "ILS",
       // IncomeVatType.DEFAULT (0): price is excl. VAT, VAT is added on top per the
       // business's rate. IncomeVatType.INCLUDED (1) would treat `price` as the
