@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import type { OrderListItem } from "../lib/types";
 import StatusBadge from "../components/StatusBadge";
+import StatusSelect from "../components/StatusSelect";
 import { formatDate } from "../lib/format";
-import { ORDER_STATUSES, ORDER_SOURCES, type OrderStatus, type OrderSource } from "../../shared/constants";
+import { ORDER_STATUSES, ORDER_SOURCES, orderStatusOptions, type OrderStatus, type OrderSource } from "../../shared/constants";
 
 export default function OrdersListPage() {
   const [orders, setOrders] = useState<OrderListItem[]>([]);
@@ -15,13 +16,32 @@ export default function OrdersListPage() {
   const [nameFilter, setNameFilter] = useState("");
   const [upcomingOnly, setUpcomingOnly] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api
+  function load() {
+    return api
       .get<OrderListItem[]>("/orders")
       .then(setOrders)
       .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    load();
   }, []);
+
+  async function quickStatusChange(orderId: number, status: OrderStatus) {
+    setStatusUpdatingId(orderId);
+    setStatusError(null);
+    try {
+      await api.patch(`/orders/${orderId}`, { status });
+      await load();
+    } catch (err) {
+      setStatusError(err instanceof ApiError ? err.message : "Failed to update status");
+    } finally {
+      setStatusUpdatingId(null);
+    }
+  }
 
   const customerNames = useMemo(() => Array.from(new Set(orders.map((o) => o.customerName))).sort(), [orders]);
 
@@ -113,6 +133,8 @@ export default function OrdersListPage() {
         </div>
       </div>
 
+      {statusError && <div className="error-text">{statusError}</div>}
+
       {loading ? (
         <div className="page-loading">Loading…</div>
       ) : (
@@ -146,7 +168,20 @@ export default function OrdersListPage() {
                   <span className="name-chip">{o.customerName}</span>
                 </td>
                 <td>
-                  <StatusBadge status={o.status} />
+                  {(() => {
+                    const canCancel = !(o.eventStatusCounts["Complete"] || o.eventStatusCounts["Invoice Sent"] || o.eventStatusCounts["Payment Received"]);
+                    const options = orderStatusOptions(o.status, canCancel);
+                    return options.length > 0 ? (
+                      <StatusSelect
+                        value={o.status}
+                        options={options}
+                        disabled={statusUpdatingId === o.id}
+                        onChange={(status) => quickStatusChange(o.id, status)}
+                      />
+                    ) : (
+                      <StatusBadge status={o.status} />
+                    );
+                  })()}
                 </td>
                 <td>
                   <StatusBadge status={o.billingComplete ? "Billing complete" : "Billing not complete"} />

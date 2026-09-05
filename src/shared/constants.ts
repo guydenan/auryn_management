@@ -21,6 +21,18 @@ export function manualEventStatusOptions(current: EventStatus, billed: boolean):
   return [];
 }
 
+/**
+ * Dropdown options for an order's status, given its current status and whether
+ * canceling is currently allowed (blocked once any event is Complete or later).
+ * Terminal (Canceled) returns [] — render a plain badge instead.
+ */
+export function orderStatusOptions(current: OrderStatus, canCancel: boolean): OrderStatus[] {
+  if (current === "Canceled") return [];
+  const options: OrderStatus[] = ["Lead", "Invited"];
+  if (canCancel) options.push("Canceled");
+  return options;
+}
+
 export const CUSTOMER_TYPES = ["Agency", "Company", "Private"] as const;
 export type CustomerType = (typeof CUSTOMER_TYPES)[number];
 

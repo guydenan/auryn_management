@@ -429,7 +429,7 @@ export default function OrderFormPage() {
 
       {!isNew && (
         <div className="invoices-section">
-          <h2>Invoices</h2>
+          <h2>Attachments</h2>
           <input type="file" onChange={handleUpload} />
           <div className="table-scroll">
           <table className="data-table">
