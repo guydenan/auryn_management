@@ -1,4 +1,14 @@
-import type { Status, CustomerType, DocumentType, OrderSource, EventType, Language, UserRole } from "../../shared/constants";
+import type {
+  OrderStatus,
+  EventStatus,
+  BillingInvoiceStatus,
+  CustomerType,
+  DocumentType,
+  OrderSource,
+  EventType,
+  Language,
+  UserRole,
+} from "../../shared/constants";
 
 export type User = {
   id: number;
@@ -45,7 +55,7 @@ export type EventRow = {
   id: number;
   orderId: number;
   name: string;
-  status: Status;
+  status: EventStatus;
   notes?: string | null;
   date: string;
   time: string;
@@ -58,6 +68,7 @@ export type EventRow = {
   venue?: string | null;
   priceExclVat: number;
   priceInclVat: number;
+  billingInvoiceId?: number | null;
 };
 
 export type EventListItem = EventRow & {
@@ -80,7 +91,7 @@ export type OrderListItem = {
   customerId: number;
   customerName: string;
   name: string;
-  status: Status;
+  status: OrderStatus;
   notes?: string | null;
   source: OrderSource;
   contactName?: string | null;
@@ -91,10 +102,24 @@ export type OrderListItem = {
   totalExclVat: number;
   totalInclVat: number;
   nextEventDate?: string | null;
+  eventStatusCounts: Partial<Record<EventStatus, number>>;
+  billingComplete: boolean;
+};
+
+export type BillingInvoice = {
+  id: number;
+  orderId: number;
+  greenInvoiceDocumentId: string;
+  greenInvoiceDocumentUrl?: string | null;
+  status: BillingInvoiceStatus;
+  createdAt: string;
+  paidAt?: string | null;
+  events: { id: number; name: string; date: string }[];
 };
 
 export type OrderDetail = Omit<OrderListItem, "customerName"> & {
   customer: Customer;
   events: EventRow[];
   invoices: Invoice[];
+  billingInvoices: BillingInvoice[];
 };

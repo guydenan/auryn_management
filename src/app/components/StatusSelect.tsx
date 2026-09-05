@@ -1,24 +1,25 @@
-import { STATUSES, type Status } from "../../shared/constants";
 import { STATUS_COLORS } from "./StatusBadge";
 
-export default function StatusSelect({
+export default function StatusSelect<T extends string>({
   value,
+  options,
   onChange,
   disabled,
 }: {
-  value: Status;
-  onChange: (status: Status) => void;
+  value: T;
+  options: readonly T[];
+  onChange: (status: T) => void;
   disabled?: boolean;
 }) {
   return (
     <select
-      className={`status-select badge-${STATUS_COLORS[value]}`}
+      className={`status-select badge-${STATUS_COLORS[value] ?? "blue"}`}
       value={value}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value as Status)}
+      onChange={(e) => onChange(e.target.value as T)}
       onClick={(e) => e.stopPropagation()}
     >
-      {STATUSES.map((s) => (
+      {options.map((s) => (
         <option key={s} value={s}>
           {s}
         </option>

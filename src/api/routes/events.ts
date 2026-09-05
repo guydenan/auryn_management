@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
-import { events, orders, customers, eventContent, STATUSES, EVENT_TYPES } from "../../db/schema";
+import { events, orders, customers, eventContent, EVENT_STATUSES, EVENT_TYPES } from "../../db/schema";
+import { MANUALLY_SETTABLE_EVENT_STATUSES } from "../../shared/constants";
 import { toInclVat } from "../lib/vat";
 import { syncEventCalendarLinks, deleteEventCalendarLinks } from "../lib/calendarSync";
 import type { AppEnv } from "../types";
@@ -32,6 +33,7 @@ app.get("/", async (c) => {
       venue: events.venue,
       priceExclVat: events.priceExclVat,
       priceInclVat: events.priceInclVat,
+      billingInvoiceId: events.billingInvoiceId,
     })
     .from(events)
     .innerJoin(orders, eq(events.orderId, orders.id))
@@ -43,7 +45,7 @@ app.get("/", async (c) => {
 
 const updateSchema = z.object({
   name: z.string().min(1).optional(),
-  status: z.enum(STATUSES).optional(),
+  status: z.enum(EVENT_STATUSES).optional(),
   notes: z.string().optional().nullable(),
   date: z.string().min(1).optional(),
   time: z.string().min(1).optional(),
@@ -60,14 +62,23 @@ app.patch("/:id", async (c) => {
   const parsed = updateSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
 
+  const db = getDb(c.env.DB);
+  const [before] = await db.select().from(events).where(eq(events.id, id)).limit(1);
+  if (!before) return c.json({ error: "Not found" }, 404);
+
+  if (parsed.data.status !== undefined) {
+    if (!(MANUALLY_SETTABLE_EVENT_STATUSES as readonly string[]).includes(parsed.data.status)) {
+      return c.json({ error: "This status can only be set automatically" }, 400);
+    }
+    if (parsed.data.status === "Canceled" && before.billingInvoiceId) {
+      return c.json({ error: "Cannot cancel an event that has already been invoiced" }, 400);
+    }
+  }
+
   const values: Record<string, unknown> = { ...parsed.data, updatedAt: new Date().toISOString() };
   if (parsed.data.priceExclVat !== undefined) {
     values.priceInclVat = toInclVat(parsed.data.priceExclVat);
   }
-
-  const db = getDb(c.env.DB);
-  const [before] = await db.select().from(events).where(eq(events.id, id)).limit(1);
-  if (!before) return c.json({ error: "Not found" }, 404);
 
   const [event] = await db.update(events).set(values).where(eq(events.id, id)).returning();
 
@@ -79,6 +90,11 @@ app.patch("/:id", async (c) => {
 app.delete("/:id", async (c) => {
   const id = Number(c.req.param("id"));
   const db = getDb(c.env.DB);
+
+  const [existing] = await db.select().from(events).where(eq(events.id, id)).limit(1);
+  if (!existing) return c.json({ error: "Not found" }, 404);
+  if (existing.billingInvoiceId) return c.json({ error: "Cannot delete an event that has already been invoiced" }, 400);
+
   const [event] = await db.delete(events).where(eq(events.id, id)).returning();
 
   if (event) {

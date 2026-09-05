@@ -4,12 +4,12 @@ import { api } from "../lib/api";
 import type { OrderListItem } from "../lib/types";
 import StatusBadge from "../components/StatusBadge";
 import { formatDate } from "../lib/format";
-import { STATUSES, ORDER_SOURCES, type Status, type OrderSource } from "../../shared/constants";
+import { ORDER_STATUSES, ORDER_SOURCES, type OrderStatus, type OrderSource } from "../../shared/constants";
 
 export default function OrdersListPage() {
   const [orders, setOrders] = useState<OrderListItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<Status | "All">("All");
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | "All">("All");
   const [sourceFilter, setSourceFilter] = useState<OrderSource | "All">("All");
   const [customerFilter, setCustomerFilter] = useState<string>("All");
   const [nameFilter, setNameFilter] = useState("");
@@ -67,7 +67,7 @@ export default function OrdersListPage() {
           >
             All
           </button>
-          {STATUSES.map((s) => (
+          {ORDER_STATUSES.map((s) => (
             <button
               key={s}
               type="button"
@@ -124,6 +124,7 @@ export default function OrdersListPage() {
               <th>Order</th>
               <th>Customer</th>
               <th>Status</th>
+              <th>Billing</th>
               <th>Source</th>
               <th>Events</th>
               <th>Total excl. VAT</th>
@@ -147,6 +148,9 @@ export default function OrdersListPage() {
                 <td>
                   <StatusBadge status={o.status} />
                 </td>
+                <td>
+                  <StatusBadge status={o.billingComplete ? "Billing complete" : "Billing not complete"} />
+                </td>
                 <td>{o.source}</td>
                 <td>{o.numberOfEvents}</td>
                 <td>₪{o.totalExclVat.toFixed(2)}</td>
@@ -157,7 +161,7 @@ export default function OrdersListPage() {
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={10} className="muted">
+                <td colSpan={11} className="muted">
                   No orders match these filters.
                 </td>
               </tr>

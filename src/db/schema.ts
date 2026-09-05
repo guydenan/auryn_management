@@ -1,8 +1,28 @@
 import { sql } from "drizzle-orm";
 import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
-import { STATUSES, CUSTOMER_TYPES, DOCUMENT_TYPES, ORDER_SOURCES, EVENT_TYPES, LANGUAGES, USER_ROLES } from "../shared/constants";
+import {
+  ORDER_STATUSES,
+  EVENT_STATUSES,
+  BILLING_INVOICE_STATUSES,
+  CUSTOMER_TYPES,
+  DOCUMENT_TYPES,
+  ORDER_SOURCES,
+  EVENT_TYPES,
+  LANGUAGES,
+  USER_ROLES,
+} from "../shared/constants";
 
-export { STATUSES, CUSTOMER_TYPES, DOCUMENT_TYPES, ORDER_SOURCES, EVENT_TYPES, LANGUAGES, USER_ROLES };
+export {
+  ORDER_STATUSES,
+  EVENT_STATUSES,
+  BILLING_INVOICE_STATUSES,
+  CUSTOMER_TYPES,
+  DOCUMENT_TYPES,
+  ORDER_SOURCES,
+  EVENT_TYPES,
+  LANGUAGES,
+  USER_ROLES,
+};
 
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -66,7 +86,7 @@ export const orders = sqliteTable("orders", {
     .notNull()
     .references(() => customers.id),
   name: text("name").notNull(),
-  status: text("status", { enum: STATUSES }).notNull().default("Lead"),
+  status: text("status", { enum: ORDER_STATUSES }).notNull().default("Lead"),
   notes: text("notes"),
   source: text("source", { enum: ORDER_SOURCES }).notNull(),
   contactName: text("contact_name"),
@@ -76,13 +96,25 @@ export const orders = sqliteTable("orders", {
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const billingInvoices = sqliteTable("billing_invoices", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  greenInvoiceDocumentId: text("green_invoice_document_id").notNull(),
+  greenInvoiceDocumentUrl: text("green_invoice_document_url"),
+  status: text("status", { enum: BILLING_INVOICE_STATUSES }).notNull().default("Sent"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  paidAt: text("paid_at"),
+});
+
 export const events = sqliteTable("events", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   orderId: integer("order_id")
     .notNull()
     .references(() => orders.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
-  status: text("status", { enum: STATUSES }).notNull().default("Lead"),
+  status: text("status", { enum: EVENT_STATUSES }).notNull().default("Lead"),
   notes: text("notes"),
   date: text("date").notNull(),
   time: text("time").notNull(),
@@ -95,6 +127,7 @@ export const events = sqliteTable("events", {
   venue: text("venue"),
   priceExclVat: real("price_excl_vat").notNull(),
   priceInclVat: real("price_incl_vat").notNull(),
+  billingInvoiceId: integer("billing_invoice_id").references(() => billingInvoices.id),
   calendarEventId: text("calendar_event_id"),
   calendarTravelEventId: text("calendar_travel_event_id"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

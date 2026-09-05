@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import type { EventListItem, Customer, EventContentItem } from "../lib/types";
 import StatusSelect from "../components/StatusSelect";
+import StatusBadge from "../components/StatusBadge";
 import Modal from "../components/Modal";
 import { formatDate } from "../lib/format";
-import { STATUSES, EVENT_TYPES, toInclVat, type Status, type EventType } from "../../shared/constants";
+import { EVENT_STATUSES, EVENT_TYPES, toInclVat, manualEventStatusOptions, type EventStatus, type EventType } from "../../shared/constants";
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -13,7 +14,7 @@ function todayIso() {
 
 type EditDraft = {
   name: string;
-  status: Status;
+  status: EventStatus;
   date: string;
   time: string;
   eventType: EventType;
@@ -31,7 +32,7 @@ export default function EventsListPage() {
   const [contentOptions, setContentOptions] = useState<EventContentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [statusFilter, setStatusFilter] = useState<Status | "All">("All");
+  const [statusFilter, setStatusFilter] = useState<EventStatus | "All">("All");
   const [typeFilter, setTypeFilter] = useState<EventType | "All">("All");
   const [customerFilter, setCustomerFilter] = useState<number | "All">("All");
   const [dateFrom, setDateFrom] = useState(todayIso());
@@ -162,9 +163,9 @@ export default function EventsListPage() {
         <div className="filter-bar filter-row">
           <label>
             Status
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as Status | "All")}>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as EventStatus | "All")}>
               <option value="All">All</option>
-              {STATUSES.map((s) => (
+              {EVENT_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>
@@ -271,11 +272,19 @@ export default function EventsListPage() {
                   <span className="name-chip">{e.customerName}</span>
                 </td>
                 <td>
-                  <StatusSelect
-                    value={e.status}
-                    disabled={statusUpdatingId === e.id}
-                    onChange={(status) => quickStatusChange(e.id, status)}
-                  />
+                  {(() => {
+                    const options = manualEventStatusOptions(e.status, !!e.billingInvoiceId);
+                    return options.length > 0 ? (
+                      <StatusSelect
+                        value={e.status}
+                        options={options}
+                        disabled={statusUpdatingId === e.id}
+                        onChange={(status) => quickStatusChange(e.id, status)}
+                      />
+                    ) : (
+                      <StatusBadge status={e.status} />
+                    );
+                  })()}
                 </td>
                 <td>{e.eventType}</td>
                 <td className="content-cell">{e.contentName ?? "—"}</td>
@@ -306,13 +315,22 @@ export default function EventsListPage() {
             </label>
             <label>
               Status
-              <select value={draft.status} onChange={(ev) => setDraft({ ...draft, status: ev.target.value as Status })}>
-                {STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+              {(() => {
+                const options = manualEventStatusOptions(editingEvent.status, !!editingEvent.billingInvoiceId);
+                return options.length > 0 ? (
+                  <select value={draft.status} onChange={(ev) => setDraft({ ...draft, status: ev.target.value as EventStatus })}>
+                    {options.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div>
+                    <StatusBadge status={draft.status} />
+                  </div>
+                );
+              })()}
             </label>
             <label>
               Date

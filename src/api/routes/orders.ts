@@ -1,20 +1,44 @@
 import { Hono } from "hono";
-import { eq, sql, and, notInArray } from "drizzle-orm";
+import { eq, sql, and, or, notInArray, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
-import { orders, events, customers, eventContent, invoices, STATUSES, ORDER_SOURCES, EVENT_TYPES } from "../../db/schema";
+import { orders, events, customers, eventContent, invoices, billingInvoices, ORDER_STATUSES, ORDER_SOURCES, EVENT_TYPES } from "../../db/schema";
+import type { OrderStatus, EventStatus } from "../../shared/constants";
 import { toInclVat } from "../lib/vat";
 import { createEventCalendarLinks, syncEventCalendarLinks, deleteEventCalendarLinks } from "../lib/calendarSync";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
 
-const ORDER_AGGREGATES = sql<number>`(SELECT COUNT(*) FROM events e WHERE e.order_id = orders.id)`.as("number_of_events");
-const TOTAL_EXCL = sql<number>`(SELECT COALESCE(SUM(e.price_excl_vat), 0) FROM events e WHERE e.order_id = orders.id)`.as("total_excl_vat");
-const TOTAL_INCL = sql<number>`(SELECT COALESCE(SUM(e.price_incl_vat), 0) FROM events e WHERE e.order_id = orders.id)`.as("total_incl_vat");
+const ORDER_AGGREGATES = sql<number>`(SELECT COUNT(*) FROM events e WHERE e.order_id = orders.id AND e.status != 'Canceled')`.as(
+  "number_of_events"
+);
+const TOTAL_EXCL = sql<number>`(SELECT COALESCE(SUM(e.price_excl_vat), 0) FROM events e WHERE e.order_id = orders.id AND e.status != 'Canceled')`.as(
+  "total_excl_vat"
+);
+const TOTAL_INCL = sql<number>`(SELECT COALESCE(SUM(e.price_incl_vat), 0) FROM events e WHERE e.order_id = orders.id AND e.status != 'Canceled')`.as(
+  "total_incl_vat"
+);
 const NEXT_EVENT_DATE = sql<
   string | null
->`(SELECT MIN(e.date) FROM events e WHERE e.order_id = orders.id AND e.date >= date('now'))`.as("next_event_date");
+>`(SELECT MIN(e.date) FROM events e WHERE e.order_id = orders.id AND e.status != 'Canceled' AND e.date >= date('now'))`.as("next_event_date");
+
+/** Initial status for a newly-created event, based on its parent order's current status. */
+function initialEventStatus(orderStatus: OrderStatus): EventStatus {
+  return orderStatus === "Invited" ? "Invited" : "Lead";
+}
+
+/** Summarizes an order's non-canceled event statuses: per-status counts, and whether every one is Payment Received. */
+function summarizeEventStatuses(rows: { status: EventStatus; cnt: number }[]) {
+  const eventStatusCounts: Partial<Record<EventStatus, number>> = {};
+  let total = 0;
+  for (const r of rows) {
+    eventStatusCounts[r.status] = (eventStatusCounts[r.status] ?? 0) + r.cnt;
+    total += r.cnt;
+  }
+  const billingComplete = total > 0 && rows.every((r) => r.status === "Payment Received");
+  return { eventStatusCounts, billingComplete };
+}
 
 app.get("/", async (c) => {
   const db = getDb(c.env.DB);
@@ -36,13 +60,31 @@ app.get("/", async (c) => {
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
     .orderBy(sql`orders.created_at DESC`);
-  return c.json(rows);
+
+  const orderIds = rows.map((r) => r.id);
+  const statusCounts =
+    orderIds.length > 0
+      ? await db
+          .select({ orderId: events.orderId, status: events.status, cnt: sql<number>`COUNT(*)`.as("cnt") })
+          .from(events)
+          .where(and(inArray(events.orderId, orderIds), ne(events.status, "Canceled")))
+          .groupBy(events.orderId, events.status)
+      : [];
+
+  const countsByOrder = new Map<number, { status: EventStatus; cnt: number }[]>();
+  for (const row of statusCounts) {
+    const list = countsByOrder.get(row.orderId) ?? [];
+    list.push({ status: row.status, cnt: row.cnt });
+    countsByOrder.set(row.orderId, list);
+  }
+
+  const result = rows.map((r) => ({ ...r, ...summarizeEventStatuses(countsByOrder.get(r.id) ?? []) }));
+  return c.json(result);
 });
 
 const eventInputSchema = z.object({
   id: z.number().optional(),
   name: z.string().min(1),
-  status: z.enum(STATUSES).default("Lead"),
   notes: z.string().optional().nullable(),
   date: z.string().min(1),
   time: z.string().min(1),
@@ -57,7 +99,7 @@ const eventInputSchema = z.object({
 const orderInputSchema = z.object({
   customerId: z.number(),
   name: z.string().min(1),
-  status: z.enum(STATUSES).default("Lead"),
+  status: z.enum(ORDER_STATUSES).default("Lead"),
   notes: z.string().optional().nullable(),
   source: z.enum(ORDER_SOURCES),
   contactName: z.string().optional().nullable(),
@@ -73,6 +115,7 @@ app.post("/", async (c) => {
 
   const db = getDb(c.env.DB);
   const [order] = await db.insert(orders).values(orderData).returning();
+  const newEventStatus = initialEventStatus(order.status);
 
   for (const ev of eventInputs) {
     const [inserted] = await db
@@ -80,7 +123,7 @@ app.post("/", async (c) => {
       .values({
         orderId: order.id,
         name: ev.name,
-        status: ev.status,
+        status: newEventStatus,
         notes: ev.notes,
         date: ev.date,
         time: ev.time,
@@ -141,15 +184,38 @@ async function loadOrderDetail(db: ReturnType<typeof getDb>, id: number) {
       venue: events.venue,
       priceExclVat: events.priceExclVat,
       priceInclVat: events.priceInclVat,
+      billingInvoiceId: events.billingInvoiceId,
     })
     .from(events)
     .leftJoin(eventContent, eq(events.contentId, eventContent.id))
     .where(eq(events.orderId, id))
     .orderBy(events.date);
 
+  const { eventStatusCounts, billingComplete } = summarizeEventStatuses(
+    orderEvents.filter((e) => e.status !== "Canceled").map((e) => ({ status: e.status, cnt: 1 }))
+  );
+
   const orderInvoices = await db.select().from(invoices).where(eq(invoices.orderId, id)).orderBy(sql`uploaded_at DESC`);
 
-  return { ...order, customer, events: orderEvents, invoices: orderInvoices };
+  const orderBillingInvoices = await db
+    .select()
+    .from(billingInvoices)
+    .where(eq(billingInvoices.orderId, id))
+    .orderBy(sql`created_at DESC`);
+  const billingInvoicesWithEvents = orderBillingInvoices.map((inv) => ({
+    ...inv,
+    events: orderEvents.filter((e) => e.billingInvoiceId === inv.id).map((e) => ({ id: e.id, name: e.name, date: e.date })),
+  }));
+
+  return {
+    ...order,
+    eventStatusCounts,
+    billingComplete,
+    customer,
+    events: orderEvents,
+    invoices: orderInvoices,
+    billingInvoices: billingInvoicesWithEvents,
+  };
 }
 
 app.get("/:id", async (c) => {
@@ -171,15 +237,40 @@ app.patch("/:id", async (c) => {
   const { events: eventInputs, ...orderData } = parsed.data;
 
   const db = getDb(c.env.DB);
+
+  if (orderData.status === "Canceled") {
+    const [blocker] = await db
+      .select({ id: events.id })
+      .from(events)
+      .where(and(eq(events.orderId, id), or(eq(events.status, "Complete"), eq(events.status, "Invoice Sent"), eq(events.status, "Payment Received"))))
+      .limit(1);
+    if (blocker) return c.json({ error: "Cannot cancel an order that has an event already marked Complete or later" }, 400);
+  }
+
+  const [before] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+  if (!before) return c.json({ error: "Not found" }, 404);
+
   const [order] = await db
     .update(orders)
     .set({ ...orderData, updatedAt: new Date().toISOString() })
     .where(eq(orders.id, id))
     .returning();
-  if (!order) return c.json({ error: "Not found" }, 404);
+
+  if (before.status === "Lead" && order.status === "Invited") {
+    await db.update(events).set({ status: "Invited" }).where(and(eq(events.orderId, id), eq(events.status, "Lead")));
+  }
 
   if (eventInputs) {
     const keepIds = eventInputs.filter((e) => e.id).map((e) => e.id!) as number[];
+    const doomed =
+      keepIds.length > 0
+        ? await db.select().from(events).where(and(eq(events.orderId, id), notInArray(events.id, keepIds)))
+        : await db.select().from(events).where(eq(events.orderId, id));
+
+    if (doomed.some((e) => e.billingInvoiceId)) {
+      return c.json({ error: "Cannot remove an event that has already been invoiced" }, 400);
+    }
+
     const removed =
       keepIds.length > 0
         ? await db.delete(events).where(and(eq(events.orderId, id), notInArray(events.id, keepIds))).returning()
@@ -189,30 +280,45 @@ app.patch("/:id", async (c) => {
       await deleteEventCalendarLinks(c.env, r);
     }
 
+    const newEventStatus = initialEventStatus(order.status);
+
     for (const ev of eventInputs) {
-      const values = {
-        orderId: id,
-        name: ev.name,
-        status: ev.status,
-        notes: ev.notes,
-        date: ev.date,
-        time: ev.time,
-        transportMinutes: ev.transportMinutes,
-        eventType: ev.eventType,
-        contentId: ev.contentId,
-        durationMinutes: ev.durationMinutes,
-        venue: ev.venue,
-        priceExclVat: ev.priceExclVat,
-        priceInclVat: toInclVat(ev.priceExclVat),
-        updatedAt: new Date().toISOString(),
-      };
       if (ev.id) {
-        const [before] = await db.select().from(events).where(eq(events.id, ev.id)).limit(1);
+        const values = {
+          name: ev.name,
+          notes: ev.notes,
+          date: ev.date,
+          time: ev.time,
+          transportMinutes: ev.transportMinutes,
+          eventType: ev.eventType,
+          contentId: ev.contentId,
+          durationMinutes: ev.durationMinutes,
+          venue: ev.venue,
+          priceExclVat: ev.priceExclVat,
+          priceInclVat: toInclVat(ev.priceExclVat),
+          updatedAt: new Date().toISOString(),
+        };
+        const [before2] = await db.select().from(events).where(eq(events.id, ev.id)).limit(1);
         const [updated] = await db.update(events).set(values).where(eq(events.id, ev.id)).returning();
-        if (before && updated) {
-          await syncEventCalendarLinks(c.env, db, before, updated);
+        if (before2 && updated) {
+          await syncEventCalendarLinks(c.env, db, before2, updated);
         }
       } else {
+        const values = {
+          orderId: id,
+          name: ev.name,
+          status: newEventStatus,
+          notes: ev.notes,
+          date: ev.date,
+          time: ev.time,
+          transportMinutes: ev.transportMinutes,
+          eventType: ev.eventType,
+          contentId: ev.contentId,
+          durationMinutes: ev.durationMinutes,
+          venue: ev.venue,
+          priceExclVat: ev.priceExclVat,
+          priceInclVat: toInclVat(ev.priceExclVat),
+        };
         const [inserted] = await db.insert(events).values(values).returning();
         await createEventCalendarLinks(c.env, db, inserted);
       }

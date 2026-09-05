@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useForm, useFieldArray } from "react-hook-form";
 import { api, ApiError } from "../lib/api";
-import type { Customer, EventContentItem, OrderDetail } from "../lib/types";
+import type { Customer, EventContentItem, OrderDetail, EventRow, BillingInvoice } from "../lib/types";
 import StatusBadge from "../components/StatusBadge";
-import { STATUSES, ORDER_SOURCES, EVENT_TYPES, toInclVat, type Status } from "../../shared/constants";
+import Modal from "../components/Modal";
+import { ORDER_STATUSES, ORDER_SOURCES, EVENT_TYPES, toInclVat, type OrderStatus } from "../../shared/constants";
 
 type EventFormRow = {
   id?: number;
   name: string;
-  status: Status;
   notes: string;
   date: string;
   time: string;
@@ -24,7 +24,7 @@ type EventFormRow = {
 type OrderFormValues = {
   customerId: number;
   name: string;
-  status: Status;
+  status: OrderStatus;
   notes: string;
   source: (typeof ORDER_SOURCES)[number];
   contactName: string;
@@ -35,7 +35,6 @@ type OrderFormValues = {
 
 const emptyEvent: EventFormRow = {
   name: "",
-  status: "Lead",
   notes: "",
   date: "",
   time: "",
@@ -55,9 +54,17 @@ export default function OrderFormPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [contentOptions, setContentOptions] = useState<EventContentItem[]>([]);
   const [invoices, setInvoices] = useState<OrderDetail["invoices"]>([]);
+  const [originalEvents, setOriginalEvents] = useState<EventRow[]>([]);
+  const [billingInvoices, setBillingInvoices] = useState<BillingInvoice[]>([]);
+  const [billingComplete, setBillingComplete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(!isNew);
+
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerSelection, setPickerSelection] = useState<number[]>([]);
+  const [pickerSaving, setPickerSaving] = useState(false);
+  const [pickerError, setPickerError] = useState<string | null>(null);
 
   const { register, control, handleSubmit, reset, watch } = useForm<OrderFormValues>({
     defaultValues: {
@@ -76,14 +83,9 @@ export default function OrderFormPage() {
   const watchedEvents = watch("events");
   const currentStatus = watch("status");
 
-  useEffect(() => {
-    api.get<Customer[]>("/customers").then(setCustomers);
-    api.get<EventContentItem[]>("/event-content").then(setContentOptions);
-  }, []);
-
-  useEffect(() => {
+  function refreshOrder() {
     if (isNew) return;
-    api.get<OrderDetail>(`/orders/${id}`).then((order) => {
+    return api.get<OrderDetail>(`/orders/${id}`).then((order) => {
       reset({
         customerId: order.customerId,
         name: order.name,
@@ -96,7 +98,6 @@ export default function OrderFormPage() {
         events: order.events.map((e) => ({
           id: e.id,
           name: e.name,
-          status: e.status,
           notes: e.notes ?? "",
           date: e.date,
           time: e.time,
@@ -109,8 +110,20 @@ export default function OrderFormPage() {
         })),
       });
       setInvoices(order.invoices);
+      setOriginalEvents(order.events);
+      setBillingInvoices(order.billingInvoices);
+      setBillingComplete(order.billingComplete);
       setLoading(false);
     });
+  }
+
+  useEffect(() => {
+    api.get<Customer[]>("/customers").then(setCustomers);
+    api.get<EventContentItem[]>("/event-content").then(setContentOptions);
+  }, []);
+
+  useEffect(() => {
+    refreshOrder();
   }, [id, isNew, reset]);
 
   async function onSubmit(values: OrderFormValues) {
@@ -128,7 +141,6 @@ export default function OrderFormPage() {
       events: values.events.map((e) => ({
         ...(e.id ? { id: e.id } : {}),
         name: e.name,
-        status: e.status,
         notes: e.notes || null,
         date: e.date,
         time: e.time,
@@ -170,6 +182,39 @@ export default function OrderFormPage() {
     setInvoices((prev) => prev.filter((inv) => inv.id !== invoiceId));
   }
 
+  const eligibleEvents = originalEvents.filter((e) => e.status === "Complete" && !e.billingInvoiceId);
+  const canCancelOrder = !originalEvents.some((e) => e.status === "Complete" || e.status === "Invoice Sent" || e.status === "Payment Received");
+
+  function openPicker() {
+    setPickerSelection(eligibleEvents.map((e) => e.id));
+    setPickerError(null);
+    setPickerOpen(true);
+  }
+
+  function togglePicked(eventId: number) {
+    setPickerSelection((prev) => (prev.includes(eventId) ? prev.filter((x) => x !== eventId) : [...prev, eventId]));
+  }
+
+  async function createInvoice() {
+    if (!id || pickerSelection.length === 0) return;
+    setPickerSaving(true);
+    setPickerError(null);
+    try {
+      await api.post(`/orders/${id}/billing-invoices`, { eventIds: pickerSelection });
+      setPickerOpen(false);
+      await refreshOrder();
+    } catch (err) {
+      setPickerError(err instanceof ApiError ? err.message : "Failed to create invoice");
+    } finally {
+      setPickerSaving(false);
+    }
+  }
+
+  async function markPaid(invoiceId: number) {
+    await api.post(`/billing-invoices/${invoiceId}/mark-paid`, {});
+    await refreshOrder();
+  }
+
   if (loading) return <div className="page-loading">Loading…</div>;
 
   const totalExclVat = watchedEvents.reduce((sum, e) => sum + (Number(e.priceExclVat) || 0), 0);
@@ -179,7 +224,12 @@ export default function OrderFormPage() {
     <div>
       <div className="page-header">
         <h1>{isNew ? "New order" : "Edit order"}</h1>
-        {!isNew && <StatusBadge status={currentStatus} />}
+        {!isNew && (
+          <div style={{ display: "flex", gap: "0.5rem" }}>
+            <StatusBadge status={currentStatus} />
+            <StatusBadge status={billingComplete ? "Billing complete" : "Billing not complete"} />
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)}>
@@ -204,8 +254,8 @@ export default function OrderFormPage() {
           <label>
             Status *
             <select {...register("status")}>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
+              {ORDER_STATUSES.map((s) => (
+                <option key={s} value={s} disabled={s === "Canceled" && !canCancelOrder}>
                   {s}
                 </option>
               ))}
@@ -250,87 +300,82 @@ export default function OrderFormPage() {
           </button>
         </div>
 
-        {fields.map((field, index) => (
-          <div key={field.id} className="card event-row">
-            <div className="event-row-header">
-              <strong>Event {index + 1}</strong>
-              <button type="button" className="link-button danger" onClick={() => remove(index)}>
-                Remove
-              </button>
+        {fields.map((field, index) => {
+          const dbId = watchedEvents[index]?.id;
+          const original = dbId ? originalEvents.find((e) => e.id === dbId) : undefined;
+          return (
+            <div key={field.id} className="card event-row">
+              <div className="event-row-header">
+                <strong>Event {index + 1}</strong>
+                {original ? <StatusBadge status={original.status} /> : <StatusBadge status="Lead" />}
+                <button type="button" className="link-button danger" onClick={() => remove(index)}>
+                  Remove
+                </button>
+              </div>
+              <div className="form-grid">
+                <label>
+                  Name *
+                  <input {...register(`events.${index}.name`, { required: true })} />
+                </label>
+                <label>
+                  Date *
+                  <input type="date" {...register(`events.${index}.date`, { required: true })} />
+                </label>
+                <label>
+                  Time *
+                  <input type="time" {...register(`events.${index}.time`, { required: true })} />
+                </label>
+                <label>
+                  Transport time (minutes) *
+                  <input type="number" min={0} {...register(`events.${index}.transportMinutes`, { required: true, valueAsNumber: true })} />
+                </label>
+                <label>
+                  Event type *
+                  <select {...register(`events.${index}.eventType`)}>
+                    {EVENT_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Content *
+                  <select {...register(`events.${index}.contentId`, { required: true, valueAsNumber: true })}>
+                    <option value={0} disabled>
+                      Select content
+                    </option>
+                    {contentOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.language})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Duration (minutes) *
+                  <input type="number" min={1} {...register(`events.${index}.durationMinutes`, { required: true, valueAsNumber: true })} />
+                </label>
+                <label>
+                  Venue
+                  <input {...register(`events.${index}.venue`)} placeholder="e.g. Beit Ariela, Tel Aviv" />
+                </label>
+                <label>
+                  Price excl. VAT *
+                  <input type="number" min={0} step="0.01" {...register(`events.${index}.priceExclVat`, { required: true, valueAsNumber: true })} />
+                </label>
+                <label>
+                  Price incl. VAT (18%)
+                  <input type="text" readOnly value={`₪${toInclVat(Number(watchedEvents[index]?.priceExclVat) || 0).toFixed(2)}`} />
+                </label>
+                <label className="span-2">
+                  Notes
+                  <textarea rows={2} {...register(`events.${index}.notes`)} />
+                </label>
+              </div>
             </div>
-            <div className="form-grid">
-              <label>
-                Name *
-                <input {...register(`events.${index}.name`, { required: true })} />
-              </label>
-              <label>
-                Status *
-                <select {...register(`events.${index}.status`)}>
-                  {STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Date *
-                <input type="date" {...register(`events.${index}.date`, { required: true })} />
-              </label>
-              <label>
-                Time *
-                <input type="time" {...register(`events.${index}.time`, { required: true })} />
-              </label>
-              <label>
-                Transport time (minutes) *
-                <input type="number" min={0} {...register(`events.${index}.transportMinutes`, { required: true, valueAsNumber: true })} />
-              </label>
-              <label>
-                Event type *
-                <select {...register(`events.${index}.eventType`)}>
-                  {EVENT_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Content *
-                <select {...register(`events.${index}.contentId`, { required: true, valueAsNumber: true })}>
-                  <option value={0} disabled>
-                    Select content
-                  </option>
-                  {contentOptions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.language})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Duration (minutes) *
-                <input type="number" min={1} {...register(`events.${index}.durationMinutes`, { required: true, valueAsNumber: true })} />
-              </label>
-              <label>
-                Venue
-                <input {...register(`events.${index}.venue`)} placeholder="e.g. Beit Ariela, Tel Aviv" />
-              </label>
-              <label>
-                Price excl. VAT *
-                <input type="number" min={0} step="0.01" {...register(`events.${index}.priceExclVat`, { required: true, valueAsNumber: true })} />
-              </label>
-              <label>
-                Price incl. VAT (18%)
-                <input type="text" readOnly value={`₪${toInclVat(Number(watchedEvents[index]?.priceExclVat) || 0).toFixed(2)}`} />
-              </label>
-              <label className="span-2">
-                Notes
-                <textarea rows={2} {...register(`events.${index}.notes`)} />
-              </label>
-            </div>
-          </div>
-        ))}
+          );
+        })}
 
         <div className="card totals-card">
           <div>
@@ -349,6 +394,38 @@ export default function OrderFormPage() {
           {saving ? "Saving…" : "Save order"}
         </button>
       </form>
+
+      {!isNew && (
+        <div className="invoices-section">
+          <div className="page-header">
+            <h2>Billing</h2>
+            <button type="button" onClick={openPicker} disabled={eligibleEvents.length === 0}>
+              Create invoice
+            </button>
+          </div>
+          {billingInvoices.length === 0 && <p className="muted">No invoices created yet.</p>}
+          {billingInvoices.map((inv) => (
+            <div key={inv.id} className="card">
+              <div>
+                <StatusBadge status={inv.status === "Paid" ? "Payment Received" : "Invoice Sent"} /> Document {inv.greenInvoiceDocumentId}
+              </div>
+              <div className="muted">Covers: {inv.events.map((e) => `${e.name} (${e.date})`).join(", ")}</div>
+              {inv.greenInvoiceDocumentUrl && (
+                <a href={inv.greenInvoiceDocumentUrl} target="_blank" rel="noreferrer">
+                  View document
+                </a>
+              )}
+              {inv.status === "Sent" && (
+                <div>
+                  <button type="button" onClick={() => markPaid(inv.id)}>
+                    Mark paid
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {!isNew && (
         <div className="invoices-section">
@@ -383,6 +460,27 @@ export default function OrderFormPage() {
           </table>
           </div>
         </div>
+      )}
+
+      {pickerOpen && (
+        <Modal title="Create invoice" onClose={() => setPickerOpen(false)}>
+          <p className="muted">Select which completed, not-yet-invoiced events this invoice should cover.</p>
+          {eligibleEvents.map((e) => (
+            <label key={e.id} className="toggle-row">
+              <input type="checkbox" checked={pickerSelection.includes(e.id)} onChange={() => togglePicked(e.id)} />
+              {e.name} ({e.date}) — ₪{e.priceExclVat.toFixed(2)}
+            </label>
+          ))}
+          {pickerError && <div className="error-text">{pickerError}</div>}
+          <div className="modal-footer">
+            <button type="button" onClick={createInvoice} disabled={pickerSaving || pickerSelection.length === 0}>
+              {pickerSaving ? "Creating…" : "Create invoice"}
+            </button>
+            <button type="button" className="link-button" onClick={() => setPickerOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
       )}
     </div>
   );

@@ -1,13 +1,25 @@
-export const STATUSES = [
-  "Lead",
-  "Invited",
-  "Complete",
-  "Send Invoice",
-  "Invoice Sent",
-  "Payment Received",
-  "Canceled",
-] as const;
-export type Status = (typeof STATUSES)[number];
+export const ORDER_STATUSES = ["Lead", "Invited", "Canceled"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const EVENT_STATUSES = ["Lead", "Invited", "Complete", "Invoice Sent", "Payment Received", "Canceled"] as const;
+export type EventStatus = (typeof EVENT_STATUSES)[number];
+
+export const MANUALLY_SETTABLE_EVENT_STATUSES = ["Invited", "Complete", "Canceled"] as const;
+
+export const BILLING_INVOICE_STATUSES = ["Sent", "Paid"] as const;
+export type BillingInvoiceStatus = (typeof BILLING_INVOICE_STATUSES)[number];
+
+/**
+ * Dropdown options for an event's status, given its current status and whether
+ * it's billed. Includes the current value itself so a <select> renders correctly.
+ * Empty means read-only (system-managed) — render a plain badge instead.
+ */
+export function manualEventStatusOptions(current: EventStatus, billed: boolean): EventStatus[] {
+  if (billed) return [];
+  if (current === "Invited") return ["Invited", "Complete", "Canceled"];
+  if (current === "Complete") return ["Complete", "Canceled"];
+  return [];
+}
 
 export const CUSTOMER_TYPES = ["Agency", "Company", "Private"] as const;
 export type CustomerType = (typeof CUSTOMER_TYPES)[number];

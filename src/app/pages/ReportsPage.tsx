@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import type { EventListItem } from "../lib/types";
-import { STATUSES } from "../../shared/constants";
+import { EVENT_STATUSES } from "../../shared/constants";
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -32,9 +32,13 @@ export default function ReportsPage() {
     return Array.from(s).sort((a, b) => b - a);
   }, [events]);
 
-  const yearEvents = useMemo(() => events.filter((e) => e.date.slice(0, 4) === String(year)), [events, year]);
+  // Canceled events are dropped from reporting entirely, everywhere below.
+  const yearEvents = useMemo(
+    () => events.filter((e) => e.date.slice(0, 4) === String(year) && e.status !== "Canceled"),
+    [events, year]
+  );
   // "Earned" = the event has happened or been paid for (Complete or Payment Received),
-  // as opposed to still-pipeline statuses (Lead/Invited/etc.) or Canceled.
+  // as opposed to still-pipeline statuses (Lead/Invited).
   const confirmed = useMemo(
     () => yearEvents.filter((e) => e.status === "Complete" || e.status === "Payment Received"),
     [yearEvents]
@@ -45,7 +49,6 @@ export default function ReportsPage() {
   const confirmedIncl = confirmed.reduce((s, e) => s + e.priceInclVat, 0);
   const pipelineExcl = yearEvents.reduce((s, e) => s + e.priceExclVat, 0);
   const pipelineIncl = yearEvents.reduce((s, e) => s + e.priceInclVat, 0);
-  const canceledCount = yearEvents.filter((e) => e.status === "Canceled").length;
 
   const monthly = useMemo(() => {
     const totals = Array(12).fill(0);
@@ -58,7 +61,7 @@ export default function ReportsPage() {
   const maxMonthly = Math.max(1, ...monthly);
 
   const byStatus = useMemo(() => {
-    return STATUSES.map((s) => {
+    return EVENT_STATUSES.map((s) => {
       const rows = yearEvents.filter((e) => e.status === s);
       return {
         status: s,
@@ -114,9 +117,7 @@ export default function ReportsPage() {
         <div className="stat-tile">
           <div className="stat-label">Events this year</div>
           <div className="stat-value">{yearEvents.length}</div>
-          <div className="stat-sub">
-            {confirmed.length} earned ({paidCount} paid), {canceledCount} canceled
-          </div>
+          <div className="stat-sub">{confirmed.length} earned ({paidCount} paid)</div>
         </div>
         <div className="stat-tile">
           <div className="stat-label">Avg. earned event value</div>

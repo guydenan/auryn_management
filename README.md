@@ -66,7 +66,14 @@ Once secrets are in place, the code that reads them (e.g. `src/api/integrations/
 ## Integrations
 
 - **Gmail Calendar sync** (`src/api/integrations/calendar.ts`, `src/api/lib/calendarSync.ts`) — live in production. Creating/editing/deleting an event keeps a linked Google Calendar event in sync (only when a calendar-relevant field actually changes), plus a second "Leave for event" travel event when `transportMinutes > 0`. Needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (see "Secrets & credentials" above).
-- **Green Invoice / Morning** (`src/api/integrations/greenInvoice.ts`) — `createInvoiceForOrder` is implemented (builds the document from a customer + its order's events, per `customers.documentType`) but **not wired into anything yet** — no route or status-change trigger calls it. It also defaults to Green Invoice's **sandbox** environment regardless of credentials; add the `GREEN_INVOICE_PRODUCTION=true` var/secret only once it's been verified there and you're ready to go live. Needs `GREEN_INVOICE_API_KEY`, `GREEN_INVOICE_API_SECRET`.
+- **Green Invoice / Morning** (`src/api/integrations/greenInvoice.ts`) — live. `POST /api/orders/:id/billing-invoices` creates a real document (via `createInvoiceForOrder`, type/description from `customers.documentType`) for a staff-chosen subset of an order's `Complete` events, and `POST /api/billing-invoices/:id/mark-paid` marks one paid — see "Billing model" below. Needs `GREEN_INVOICE_GRANT_TYPE`, `GREEN_INVOICE_CLIENT_ID`, `GREEN_INVOICE_CLIENT_SECRET` (there's no sandbox for this API — it always hits the real account).
+
+## Billing model
+Order and event status are independent and mean different things:
+- **Order status** (`Lead → Invited → Canceled`) is manual pipeline tracking only. Setting an order to `Invited` cascades every `Lead` event on it to `Invited`; a new event added to an already-`Invited` order starts at `Invited` too. `Canceled` is blocked once any event on the order is `Complete` or later.
+- **Event status** (`Lead → Invited → Complete → Invoice Sent → Payment Received`, or `Canceled`) starts at `Lead` automatically and is only ever moved to `Invited`/`Complete` by staff (`Canceled` is also manual, but blocked once the event has an invoice). `Invoice Sent` and `Payment Received` are system-only — set automatically when an event is included in a created invoice, and when that invoice is marked paid.
+- **Billing** is its own record (`billing_invoices`), covering a staff-chosen subset of an order's `Complete` events — not the whole order at once. Create one from the order page ("Create invoice"), mark it paid from there too. An order's `Billing complete` badge only lights up once every one of its non-canceled events has been paid.
+- A `Canceled` event is dropped everywhere: order totals/event counts, the billing-complete check, and Reports.
 
 ## Notes on data model
 - Order totals (event count, price excl./incl. VAT) are computed live from the order's events, not stored — they can never drift out of sync.

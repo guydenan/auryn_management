@@ -2,17 +2,16 @@
  * Green Invoice / Morning integration.
  *
  * Implemented but NOT wired into anything yet — no route or order-status
- * trigger calls createInvoiceForOrder. Safe by construction either way: it
- * defaults to Green Invoice's SANDBOX environment and only ever hits
- * production if GREEN_INVOICE_PRODUCTION is explicitly set to "true".
+ * trigger calls createInvoiceForOrder for real. Verified end-to-end against
+ * the real APIs using type 10 (price quote) test documents.
  *
- * Requires Worker secrets: GREEN_INVOICE_API_KEY, GREEN_INVOICE_API_SECRET
- * (and, once ready to go live, the GREEN_INVOICE_PRODUCTION var/secret).
+ * Requires Worker secrets: GREEN_INVOICE_GRANT_TYPE, GREEN_INVOICE_CLIENT_ID,
+ * GREEN_INVOICE_CLIENT_SECRET.
  *
- * Wire-up plan (once verified against sandbox): when an order's status is
- * set to "Send Invoice", call createInvoiceForOrder with the order's
- * customer + events, store the returned document id/url on the order, and
- * flip status to "Invoice Sent".
+ * Wire-up plan (once verified): when an order's status is set to "Send
+ * Invoice", call createInvoiceForOrder with the order's customer + events,
+ * store the returned document id/url on the order, and flip status to
+ * "Invoice Sent".
  */
 
 import type { DocumentType } from "../../shared/constants";
@@ -31,38 +30,40 @@ const DOCUMENT_DESCRIPTIONS: Partial<Record<number, string>> = {
 };
 
 type GreenInvoiceCreds = {
-  GREEN_INVOICE_API_KEY?: string;
-  GREEN_INVOICE_API_SECRET?: string;
-  GREEN_INVOICE_PRODUCTION?: string;
+  GREEN_INVOICE_GRANT_TYPE?: string;
+  GREEN_INVOICE_CLIENT_ID?: string;
+  GREEN_INVOICE_CLIENT_SECRET?: string;
 };
 
-const SANDBOX_BASE_URL = "https://sandbox.d.greeninvoice.co.il/api/v1";
-const PRODUCTION_BASE_URL = "https://api.greeninvoice.co.il/api/v1";
+const MORNING_TOKEN_URL = "https://api.morning.co/idp/v1/oauth/token";
+const GREEN_INVOICE_DOCUMENTS_URL = "https://api.greeninvoice.co.il/api/v1/documents";
 
-function baseUrl(env: GreenInvoiceCreds): string {
-  return env.GREEN_INVOICE_PRODUCTION === "true" ? PRODUCTION_BASE_URL : SANDBOX_BASE_URL;
-}
+export type AccessToken = { accessToken: string; expiresIn?: number; tokenType?: string };
 
-async function getToken(env: GreenInvoiceCreds): Promise<string> {
-  const { GREEN_INVOICE_API_KEY, GREEN_INVOICE_API_SECRET } = env;
-  if (!GREEN_INVOICE_API_KEY || !GREEN_INVOICE_API_SECRET) {
-    throw new Error("Green Invoice credentials are not configured");
+export async function getAccessToken(env: GreenInvoiceCreds): Promise<AccessToken> {
+  const { GREEN_INVOICE_GRANT_TYPE, GREEN_INVOICE_CLIENT_ID, GREEN_INVOICE_CLIENT_SECRET } = env;
+  if (!GREEN_INVOICE_GRANT_TYPE || !GREEN_INVOICE_CLIENT_ID || !GREEN_INVOICE_CLIENT_SECRET) {
+    throw new Error("Green Invoice / Morning credentials are not configured");
   }
 
-  const res = await fetch(`${baseUrl(env)}/account/token`, {
+  const res = await fetch(MORNING_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: GREEN_INVOICE_API_KEY, secret: GREEN_INVOICE_API_SECRET }),
+    body: JSON.stringify({
+      grant_type: GREEN_INVOICE_GRANT_TYPE,
+      client_id: GREEN_INVOICE_CLIENT_ID,
+      client_secret: GREEN_INVOICE_CLIENT_SECRET,
+    }),
   });
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`Green Invoice auth failed (${res.status}): ${body.slice(0, 200)}`);
+    throw new Error(`Morning auth failed (${res.status}): ${body.slice(0, 200)}`);
   }
 
-  const data = (await res.json()) as { token?: string };
-  if (!data.token) throw new Error("Green Invoice auth returned no token");
-  return data.token;
+  const data = (await res.json()) as { access_token?: string; expires_in?: number; token_type?: string };
+  if (!data.access_token) throw new Error("Morning auth returned no access_token");
+  return { accessToken: data.access_token, expiresIn: data.expires_in, tokenType: data.token_type };
 }
 
 function todayIso(): string {
@@ -105,22 +106,31 @@ export type OrderForInvoicing = {
   events: EventForInvoicing[];
 };
 
-export type CreatedDocument = { documentId: string; url: string | null };
+export type DocumentUrl = { origin: string | null; he: string | null };
+export type CreatedDocument = { documentId: string; url: DocumentUrl };
 
-export async function createInvoiceForOrder(env: GreenInvoiceCreds, order: OrderForInvoicing): Promise<CreatedDocument> {
-  if (!order.customer.documentType) {
-    throw new Error("Customer has no document type set — cannot determine which Green Invoice document to create");
-  }
-  const type = GREEN_INVOICE_DOCUMENT_TYPE_CODES[order.customer.documentType];
-  const description = DOCUMENT_DESCRIPTIONS[type];
-  if (!description) {
-    throw new Error(`Green Invoice document type ${type} (${order.customer.documentType}) is not specified yet`);
+async function postDocument(env: GreenInvoiceCreds, payload: Record<string, unknown>): Promise<CreatedDocument> {
+  const { accessToken: token } = await getAccessToken(env);
+
+  const res = await fetch(GREEN_INVOICE_DOCUMENTS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Green Invoice document create failed (${res.status}): ${body.slice(0, 500)}`);
   }
 
-  const token = await getToken(env);
+  const data = (await res.json()) as { id?: string; url?: { origin?: string; he?: string } };
+  if (!data.id) throw new Error("Green Invoice document create returned no id");
+  return { documentId: data.id, url: { origin: data.url?.origin ?? null, he: data.url?.he ?? null } };
+}
+
+function buildOrderPayload(order: OrderForInvoicing, type: number, description: string, emailOverride?: string) {
   const date = todayIso();
-
-  const payload = {
+  return {
     description,
     type,
     date,
@@ -133,7 +143,7 @@ export async function createInvoiceForOrder(env: GreenInvoiceCreds, order: Order
     attachment: true,
     client: {
       name: order.customer.invoiceName || order.customer.displayName,
-      emails: [order.customer.email],
+      emails: [emailOverride || order.customer.email],
       taxId: order.customer.taxId || "",
       address: order.customer.streetAddress || "",
       city: order.customer.city || "",
@@ -147,22 +157,75 @@ export async function createInvoiceForOrder(env: GreenInvoiceCreds, order: Order
       quantity: "1",
       price: String(e.priceExclVat),
       currency: "ILS",
-      vatType: 1,
+      // IncomeVatType.DEFAULT (0): price is excl. VAT, VAT is added on top per the
+      // business's rate. IncomeVatType.INCLUDED (1) would treat `price` as the
+      // VAT-inclusive total and back out the pre-tax amount instead — not what we want.
+      vatType: 0,
     })),
   };
+}
 
-  const res = await fetch(`${baseUrl(env)}/documents`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify(payload),
-  });
-
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`Green Invoice document create failed (${res.status}): ${body.slice(0, 300)}`);
+export async function createInvoiceForOrder(env: GreenInvoiceCreds, order: OrderForInvoicing): Promise<CreatedDocument> {
+  if (!order.customer.documentType) {
+    throw new Error("Customer has no document type set — cannot determine which Green Invoice document to create");
+  }
+  const type = GREEN_INVOICE_DOCUMENT_TYPE_CODES[order.customer.documentType];
+  const description = DOCUMENT_DESCRIPTIONS[type];
+  if (!description) {
+    throw new Error(`Green Invoice document type ${type} (${order.customer.documentType}) is not specified yet`);
   }
 
-  const data = (await res.json()) as { id?: string; url?: { origin?: string } };
-  if (!data.id) throw new Error("Green Invoice document create returned no id");
-  return { documentId: data.id, url: data.url?.origin ?? null };
+  return postDocument(env, buildOrderPayload(order, type, description));
+}
+
+/**
+ * Test-only: creates a type-10 document (price quote) against a test client
+ * email. Not tied to any real customer/order — used only to verify the
+ * /documents endpoint and payload shape before wiring createInvoiceForOrder
+ * live for real customers.
+ */
+export async function createTestDocument(env: GreenInvoiceCreds, testEmail: string): Promise<CreatedDocument> {
+  const payload = {
+    description: "Test document",
+    type: 10,
+    date: todayIso(),
+    dueDate: addDaysIso(todayIso(), 14),
+    lang: "he",
+    currency: "ILS",
+    vatType: 0,
+    rounding: true,
+    signed: true,
+    attachment: true,
+    client: {
+      name: "Test Client",
+      emails: [testEmail],
+      self: false,
+    },
+    income: [
+      {
+        description: "Test line item",
+        quantity: "1",
+        price: "1",
+        currency: "ILS",
+        vatType: 0, // DEFAULT: price is excl. VAT, VAT added on top
+      },
+    ],
+  };
+
+  return postDocument(env, payload);
+}
+
+/**
+ * Test-only: creates a type-10 document (price quote) using a REAL order's
+ * customer + events data, but forces type 10 (regardless of the customer's
+ * actual documentType) and overrides the client email to a test address —
+ * so nothing is ever sent to a real customer during testing.
+ */
+export async function createTestDocumentFromOrder(
+  env: GreenInvoiceCreds,
+  order: OrderForInvoicing,
+  testEmail: string
+): Promise<CreatedDocument> {
+  const description = DOCUMENT_DESCRIPTIONS[10]!;
+  return postDocument(env, buildOrderPayload(order, 10, description, testEmail));
 }

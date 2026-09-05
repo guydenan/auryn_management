@@ -36,6 +36,20 @@
       "when": 1788590554498,
       "tag": "0004_fixed_ghost_rider",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1788614030371,
+      "tag": "0005_modern_supernaut",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1788618332007,
+      "tag": "0006_magenta_franklin_storm",
+      "breakpoints": true
     }
   ]
 }

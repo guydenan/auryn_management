@@ -12,9 +12,9 @@ export type Bindings = {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_REFRESH_TOKEN?: string;
-  GREEN_INVOICE_API_KEY?: string;
-  GREEN_INVOICE_API_SECRET?: string;
-  GREEN_INVOICE_PRODUCTION?: string;
+  GREEN_INVOICE_GRANT_TYPE?: string;
+  GREEN_INVOICE_CLIENT_ID?: string;
+  GREEN_INVOICE_CLIENT_SECRET?: string;
 };
 
 export type Variables = {

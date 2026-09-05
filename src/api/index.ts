@@ -8,6 +8,8 @@ import eventContent from "./routes/eventContent";
 import orders from "./routes/orders";
 import events from "./routes/events";
 import invoices from "./routes/invoices";
+import billingInvoices from "./routes/billingInvoices";
+import integrations from "./routes/integrations";
 import type { AppEnv } from "./types";
 
 const app = new Hono<AppEnv>().basePath("/api");
@@ -25,5 +27,7 @@ app.route("/event-content", eventContent);
 app.route("/orders", orders);
 app.route("/events", events);
 app.route("/", invoices);
+app.route("/", billingInvoices);
+app.route("/integrations", integrations);
 
 export default app;
