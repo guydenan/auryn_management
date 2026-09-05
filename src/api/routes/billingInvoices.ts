@@ -3,7 +3,7 @@ import { eq, and, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
 import { orders, events, customers, eventContent, billingInvoices } from "../../db/schema";
-import { createInvoiceForOrder } from "../integrations/greenInvoice";
+import { createInvoiceForOrder, type CreatedDocument } from "../integrations/greenInvoice";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
@@ -11,6 +11,24 @@ const app = new Hono<AppEnv>();
 const createSchema = z.object({
   eventIds: z.array(z.number()).min(1),
 });
+
+/** Best-effort: fetches the Green Invoice PDF and stores our own copy in R2. Never throws — invoice creation must succeed even if this fails. */
+async function storeDocumentCopy(bucket: R2Bucket, orderId: number, invoiceId: number, doc: CreatedDocument): Promise<string | null> {
+  const sourceUrl = doc.url.he ?? doc.url.origin;
+  if (!sourceUrl) return null;
+  try {
+    const res = await fetch(sourceUrl);
+    if (!res.ok) throw new Error(`fetch failed (${res.status})`);
+    const key = `billing-invoices/${orderId}/${invoiceId}-${doc.documentId}.pdf`;
+    await bucket.put(key, await res.arrayBuffer(), {
+      httpMetadata: { contentType: res.headers.get("content-type") || "application/pdf" },
+    });
+    return key;
+  } catch (err) {
+    console.error("Failed to store Green Invoice PDF copy in R2:", err);
+    return null;
+  }
+}
 
 app.post("/orders/:orderId/billing-invoices", async (c) => {
   const orderId = Number(c.req.param("orderId"));
@@ -66,6 +84,11 @@ app.post("/orders/:orderId/billing-invoices", async (c) => {
     })
     .returning();
 
+  const r2Key = await storeDocumentCopy(c.env.INVOICES_BUCKET, orderId, invoice.id, doc);
+  const finalInvoice = r2Key
+    ? (await db.update(billingInvoices).set({ r2Key }).where(eq(billingInvoices.id, invoice.id)).returning())[0]
+    : invoice;
+
   await db
     .update(events)
     .set({ billingInvoiceId: invoice.id, status: "Invoice Sent" })
@@ -76,7 +99,32 @@ app.post("/orders/:orderId/billing-invoices", async (c) => {
       )
     );
 
-  return c.json(invoice, 201);
+  return c.json(finalInvoice, 201);
+});
+
+app.get("/billing-invoices/:id/download", async (c) => {
+  const id = Number(c.req.param("id"));
+  const db = getDb(c.env.DB);
+  const [invoice] = await db.select().from(billingInvoices).where(eq(billingInvoices.id, id)).limit(1);
+  if (!invoice) return c.json({ error: "Not found" }, 404);
+
+  if (invoice.r2Key) {
+    const object = await c.env.INVOICES_BUCKET.get(invoice.r2Key);
+    if (object) {
+      return new Response(object.body, {
+        headers: {
+          "Content-Type": object.httpMetadata?.contentType || "application/pdf",
+          "Content-Disposition": `attachment; filename="invoice-${invoice.greenInvoiceDocumentId}.pdf"`,
+        },
+      });
+    }
+  }
+
+  if (invoice.greenInvoiceDocumentUrl) {
+    return c.redirect(invoice.greenInvoiceDocumentUrl, 302);
+  }
+
+  return c.json({ error: "Document file not available" }, 404);
 });
 
 app.post("/billing-invoices/:id/mark-paid", async (c) => {

@@ -103,6 +103,7 @@ export const billingInvoices = sqliteTable("billing_invoices", {
     .references(() => orders.id, { onDelete: "cascade" }),
   greenInvoiceDocumentId: text("green_invoice_document_id").notNull(),
   greenInvoiceDocumentUrl: text("green_invoice_document_url"),
+  r2Key: text("r2_key"),
   status: text("status", { enum: BILLING_INVOICE_STATUSES }).notNull().default("Sent"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   paidAt: text("paid_at"),

@@ -410,11 +410,9 @@ export default function OrderFormPage() {
                 <StatusBadge status={inv.status === "Paid" ? "Payment Received" : "Invoice Sent"} /> Document {inv.greenInvoiceDocumentId}
               </div>
               <div className="muted">Covers: {inv.events.map((e) => `${e.name} (${e.date})`).join(", ")}</div>
-              {inv.greenInvoiceDocumentUrl && (
-                <a href={inv.greenInvoiceDocumentUrl} target="_blank" rel="noreferrer">
-                  View document
-                </a>
-              )}
+              <a href={`/api/billing-invoices/${inv.id}/download`} target="_blank" rel="noreferrer">
+                View document
+              </a>
               {inv.status === "Sent" && (
                 <div>
                   <button type="button" onClick={() => markPaid(inv.id)}>

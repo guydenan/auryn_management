@@ -1,0 +1,1 @@
+ALTER TABLE `billing_invoices` ADD `r2_key` text;
