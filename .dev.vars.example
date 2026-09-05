@@ -5,3 +5,9 @@
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REFRESH_TOKEN=
+
+GREEN_INVOICE_API_KEY=
+GREEN_INVOICE_API_SECRET=
+# Leave unset (or "false") to use Green Invoice's sandbox. Only set to "true"
+# once the integration has been verified and you're ready to go live.
+GREEN_INVOICE_PRODUCTION=

@@ -63,12 +63,10 @@ API keys, client secrets, and tokens (Google OAuth, Green Invoice, etc.) are **n
 
 Once secrets are in place, the code that reads them (e.g. `src/api/integrations/calendar.ts`) is wired up as a normal code change — no need to ever type the secret values themselves anywhere Claude can see.
 
-## Phase 2 — not yet wired up
+## Integrations
 
-Two integrations are scoped but stubbed (see `src/api/integrations/`) because they need credentials only you can provide:
-
-- **Gmail Calendar sync** — create a Google Cloud project + OAuth client with the Calendar scope, connected to the team Gmail account. Needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (see "Secrets & credentials" above for how to provide them safely). Once set, `syncEventToCalendar` gets implemented and called from the events route.
-- **Green Invoice / Morning** — get an API key from your account, provide it the same way. Once available, `createInvoiceForOrder` gets implemented, triggered when an order's status moves to "Send Invoice".
+- **Gmail Calendar sync** (`src/api/integrations/calendar.ts`, `src/api/lib/calendarSync.ts`) — live in production. Creating/editing/deleting an event keeps a linked Google Calendar event in sync (only when a calendar-relevant field actually changes), plus a second "Leave for event" travel event when `transportMinutes > 0`. Needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (see "Secrets & credentials" above).
+- **Green Invoice / Morning** (`src/api/integrations/greenInvoice.ts`) — `createInvoiceForOrder` is implemented (builds the document from a customer + its order's events, per `customers.documentType`) but **not wired into anything yet** — no route or status-change trigger calls it. It also defaults to Green Invoice's **sandbox** environment regardless of credentials; add the `GREEN_INVOICE_PRODUCTION=true` var/secret only once it's been verified there and you're ready to go live. Needs `GREEN_INVOICE_API_KEY`, `GREEN_INVOICE_API_SECRET`.
 
 ## Notes on data model
 - Order totals (event count, price excl./incl. VAT) are computed live from the order's events, not stored — they can never drift out of sync.
