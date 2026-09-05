@@ -29,6 +29,13 @@
       "when": 1788544442148,
       "tag": "0003_slow_luke_cage",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1788590554498,
+      "tag": "0004_fixed_ghost_rider",
+      "breakpoints": true
     }
   ]
 }

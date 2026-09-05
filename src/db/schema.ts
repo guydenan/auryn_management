@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
-import { STATUSES, CUSTOMER_TYPES, ORDER_SOURCES, EVENT_TYPES, LANGUAGES, USER_ROLES } from "../shared/constants";
+import { STATUSES, CUSTOMER_TYPES, DOCUMENT_TYPES, ORDER_SOURCES, EVENT_TYPES, LANGUAGES, USER_ROLES } from "../shared/constants";
 
-export { STATUSES, CUSTOMER_TYPES, ORDER_SOURCES, EVENT_TYPES, LANGUAGES, USER_ROLES };
+export { STATUSES, CUSTOMER_TYPES, DOCUMENT_TYPES, ORDER_SOURCES, EVENT_TYPES, LANGUAGES, USER_ROLES };
 
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -31,6 +31,7 @@ export const customers = sqliteTable("customers", {
   invoiceName: text("invoice_name"),
   taxId: text("tax_id"),
   type: text("type", { enum: CUSTOMER_TYPES }).notNull(),
+  documentType: text("document_type", { enum: DOCUMENT_TYPES }),
   streetAddress: text("street_address"),
   city: text("city"),
   zip: text("zip"),

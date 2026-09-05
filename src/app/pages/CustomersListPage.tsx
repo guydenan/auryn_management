@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import type { Customer } from "../lib/types";
-import { CUSTOMER_TYPES } from "../../shared/constants";
+import { CUSTOMER_TYPES, DOCUMENT_TYPES } from "../../shared/constants";
 
 const emptyForm = {
   displayName: "",
   invoiceName: "",
   taxId: "",
   type: "Company" as (typeof CUSTOMER_TYPES)[number],
+  documentType: "" as (typeof DOCUMENT_TYPES)[number] | "",
   streetAddress: "",
   city: "",
   zip: "",
@@ -43,6 +44,7 @@ export default function CustomersListPage() {
         ...form,
         invoiceName: form.invoiceName || undefined,
         taxId: form.taxId || undefined,
+        documentType: form.documentType || undefined,
         streetAddress: form.streetAddress || undefined,
         city: form.city || undefined,
         zip: form.zip || undefined,
@@ -89,6 +91,17 @@ export default function CustomersListPage() {
             </select>
           </label>
           <label>
+            Document type
+            <select value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value as any })}>
+              <option value="">—</option>
+              {DOCUMENT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Email *
             <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
           </label>
@@ -127,6 +140,7 @@ export default function CustomersListPage() {
               <th className="row-num">#</th>
               <th>Display name</th>
               <th>Type</th>
+              <th>Document type</th>
               <th>Tax ID</th>
               <th>Email</th>
               <th>Phone</th>
@@ -142,6 +156,7 @@ export default function CustomersListPage() {
                   </Link>
                 </td>
                 <td>{c.type}</td>
+                <td>{c.documentType ?? "—"}</td>
                 <td>{c.taxId}</td>
                 <td>{c.email}</td>
                 <td>{c.phone ?? "—"}</td>

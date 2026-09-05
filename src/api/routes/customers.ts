@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
-import { customers, contacts, CUSTOMER_TYPES } from "../../db/schema";
+import { customers, contacts, CUSTOMER_TYPES, DOCUMENT_TYPES } from "../../db/schema";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
@@ -18,6 +18,7 @@ const customerSchema = z.object({
   invoiceName: z.string().optional().nullable(),
   taxId: z.string().optional().nullable(),
   type: z.enum(CUSTOMER_TYPES),
+  documentType: z.enum(DOCUMENT_TYPES).optional().nullable(),
   streetAddress: z.string().optional().nullable(),
   city: z.string().optional().nullable(),
   zip: z.string().optional().nullable(),

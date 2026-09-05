@@ -1,4 +1,4 @@
-import type { Status, CustomerType, OrderSource, EventType, Language, UserRole } from "../../shared/constants";
+import type { Status, CustomerType, DocumentType, OrderSource, EventType, Language, UserRole } from "../../shared/constants";
 
 export type User = {
   id: number;
@@ -15,6 +15,7 @@ export type Customer = {
   invoiceName?: string | null;
   taxId?: string | null;
   type: CustomerType;
+  documentType?: DocumentType | null;
   streetAddress?: string | null;
   city?: string | null;
   zip?: string | null;

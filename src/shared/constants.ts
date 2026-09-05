@@ -12,6 +12,9 @@ export type Status = (typeof STATUSES)[number];
 export const CUSTOMER_TYPES = ["Agency", "Company", "Private"] as const;
 export type CustomerType = (typeof CUSTOMER_TYPES)[number];
 
+export const DOCUMENT_TYPES = ["חשבונית מס", "חשבונית מס-קבלה", "הצעת מחיר"] as const;
+export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+
 export const ORDER_SOURCES = ["Agency", "Direct", "Free"] as const;
 export type OrderSource = (typeof ORDER_SOURCES)[number];
 

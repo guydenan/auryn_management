@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import type { CustomerDetail, Contact } from "../lib/types";
-import { CUSTOMER_TYPES } from "../../shared/constants";
+import { CUSTOMER_TYPES, DOCUMENT_TYPES } from "../../shared/constants";
 
 export default function CustomerDetailPage() {
   const { id } = useParams();
@@ -35,6 +35,7 @@ export default function CustomerDetailPage() {
         invoiceName: customer.invoiceName || null,
         taxId: customer.taxId || null,
         type: customer.type,
+        documentType: customer.documentType || null,
         streetAddress: customer.streetAddress || null,
         city: customer.city || null,
         zip: customer.zip || null,
@@ -102,6 +103,17 @@ export default function CustomerDetailPage() {
           Type *
           <select value={customer.type} onChange={(e) => set("type", e.target.value as any)}>
             {CUSTOMER_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Document type
+          <select value={customer.documentType ?? ""} onChange={(e) => set("documentType", (e.target.value || null) as any)}>
+            <option value="">—</option>
+            {DOCUMENT_TYPES.map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
