@@ -393,6 +393,22 @@ button.danger {
   text-align: right;
 }
 
+.icon-button {
+  background: none;
+  border: none;
+  color: var(--primary);
+  padding: 0.3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.icon-button:hover {
+  background: #eef0fb;
+}
+
 .status-chips {
   display: flex;
   flex-wrap: wrap;
@@ -714,5 +730,40 @@ button.danger {
 
   .filters-section:not(.open) {
     display: none;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 0.4rem 0.55rem;
+    font-size: 0.82rem;
+  }
+
+  .when-chip,
+  .order-name-chip,
+  .name-chip {
+    padding: 0.2rem 0.5rem;
+    font-size: 0.78rem;
+  }
+
+  .when-chip .when-date {
+    font-size: 0.8rem;
+  }
+
+  .when-chip .when-time {
+    font-size: 0.7rem;
+  }
+
+  .status-select {
+    padding: 0.12rem 1.3rem 0.12rem 0.45rem;
+    font-size: 0.7rem;
+  }
+
+  .icon-button {
+    padding: 0.15rem;
+  }
+
+  .icon-button svg {
+    width: 15px;
+    height: 15px;
   }
 }
