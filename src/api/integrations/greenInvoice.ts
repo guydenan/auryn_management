@@ -7,7 +7,18 @@
  * Wire-up plan: when an order's status is set to "Send Invoice", call
  * `createInvoiceForOrder` with the order + customer + events, store the
  * returned document id/url on the order, and flip status to "Invoice Sent".
+ * The customer's `documentType` (see src/shared/constants.ts) picks which
+ * Green Invoice document type code to request via GREEN_INVOICE_DOCUMENT_TYPE_CODES.
  */
+
+import type { DocumentType } from "../../shared/constants";
+
+/** Green Invoice / Morning API numeric document type codes, per the account's own numbering. */
+export const GREEN_INVOICE_DOCUMENT_TYPE_CODES: Record<DocumentType, number> = {
+  "הצעת מחיר": 10,
+  "חשבונית מס": 305,
+  "חשבונית מס-קבלה": 320,
+};
 
 export type OrderForInvoicing = {
   orderId: number;
