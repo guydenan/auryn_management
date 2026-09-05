@@ -3,8 +3,9 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import type { EventListItem, Customer, EventContentItem } from "../lib/types";
 import StatusSelect from "../components/StatusSelect";
+import Modal from "../components/Modal";
 import { formatDate } from "../lib/format";
-import { STATUSES, EVENT_TYPES, type Status, type EventType } from "../../shared/constants";
+import { STATUSES, EVENT_TYPES, toInclVat, type Status, type EventType } from "../../shared/constants";
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -38,7 +39,7 @@ export default function EventsListPage() {
   const [sortDir, setSortDir] = useState<"nearest" | "oldest">("nearest");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingEvent, setEditingEvent] = useState<EventListItem | null>(null);
   const [draft, setDraft] = useState<EditDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +71,7 @@ export default function EventsListPage() {
 
     const sorted = [...rows].sort((a, b) => {
       const cmp = a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date);
-      return sortDir === "nearest" ? -cmp : cmp;
+      return sortDir === "nearest" ? cmp : -cmp;
     });
     return sorted;
   }, [events, statusFilter, typeFilter, customerFilter, dateFrom, dateTo, sortDir]);
@@ -96,7 +97,7 @@ export default function EventsListPage() {
   }
 
   function startEdit(e: EventListItem) {
-    setEditingId(e.id);
+    setEditingEvent(e);
     setError(null);
     setDraft({
       name: e.name,
@@ -114,17 +115,17 @@ export default function EventsListPage() {
   }
 
   function cancelEdit() {
-    setEditingId(null);
+    setEditingEvent(null);
     setDraft(null);
     setError(null);
   }
 
-  async function saveEdit(id: number) {
-    if (!draft) return;
+  async function saveEdit() {
+    if (!draft || !editingEvent) return;
     setSaving(true);
     setError(null);
     try {
-      await api.patch(`/events/${id}`, {
+      await api.patch(`/events/${editingEvent.id}`, {
         name: draft.name,
         status: draft.status,
         date: draft.date,
@@ -137,7 +138,7 @@ export default function EventsListPage() {
         priceExclVat: draft.priceExclVat,
         notes: draft.notes || null,
       });
-      setEditingId(null);
+      setEditingEvent(null);
       setDraft(null);
       load();
     } catch (err) {
@@ -226,6 +227,7 @@ export default function EventsListPage() {
           <thead>
             <tr>
               <th className="row-num">#</th>
+              <th></th>
               <th>When</th>
               <th>Event</th>
               <th>Order</th>
@@ -237,125 +239,49 @@ export default function EventsListPage() {
               <th>Duration</th>
               <th>Price excl. VAT</th>
               <th>Price incl. VAT</th>
-              <th></th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((e, idx) =>
-              editingId === e.id && draft ? (
-                <tr key={e.id} className="edit-row">
-                  <td className="row-num">{idx + 1}</td>
-                  <td>
-                    <div className="when-edit">
-                      <input type="date" value={draft.date} onChange={(ev) => setDraft({ ...draft, date: ev.target.value })} />
-                      <input type="time" value={draft.time} onChange={(ev) => setDraft({ ...draft, time: ev.target.value })} />
-                    </div>
-                  </td>
-                  <td>
-                    <input value={draft.name} onChange={(ev) => setDraft({ ...draft, name: ev.target.value })} />
-                  </td>
-                  <td>{e.orderName}</td>
-                  <td>{e.customerName}</td>
-                  <td>
-                    <select value={draft.status} onChange={(ev) => setDraft({ ...draft, status: ev.target.value as Status })}>
-                      {STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <select
-                      value={draft.eventType}
-                      onChange={(ev) => setDraft({ ...draft, eventType: ev.target.value as EventType })}
-                    >
-                      {EVENT_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <select value={draft.contentId} onChange={(ev) => setDraft({ ...draft, contentId: Number(ev.target.value) })}>
-                      {contentOptions.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <input value={draft.venue} onChange={(ev) => setDraft({ ...draft, venue: ev.target.value })} />
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      min={1}
-                      value={draft.durationMinutes}
-                      onChange={(ev) => setDraft({ ...draft, durationMinutes: Number(ev.target.value) })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={draft.priceExclVat}
-                      onChange={(ev) => setDraft({ ...draft, priceExclVat: Number(ev.target.value) })}
-                    />
-                  </td>
-                  <td>{e.priceInclVat.toFixed(2)}</td>
-                  <td>
-                    <button type="button" onClick={() => saveEdit(e.id)} disabled={saving}>
-                      {saving ? "Saving…" : "Save"}
-                    </button>
-                    <button type="button" className="link-button" onClick={cancelEdit}>
-                      Cancel
-                    </button>
-                    {error && <div className="error-text">{error}</div>}
-                  </td>
-                </tr>
-              ) : (
-                <tr key={e.id}>
-                  <td className="row-num">{idx + 1}</td>
-                  <td className="when-cell">
-                    <div>{formatDate(e.date)}</div>
-                    <div className="muted">{e.time}</div>
-                  </td>
-                  <td>
-                    <span className="name-chip">{e.name}</span>
-                  </td>
-                  <td>
-                    <Link to={`/orders/${e.orderId}`} className="order-name-chip">
-                      {e.orderName}
-                    </Link>
-                  </td>
-                  <td>
-                    <span className="name-chip">{e.customerName}</span>
-                  </td>
-                  <td>
-                    <StatusSelect
-                      value={e.status}
-                      disabled={statusUpdatingId === e.id}
-                      onChange={(status) => quickStatusChange(e.id, status)}
-                    />
-                  </td>
-                  <td>{e.eventType}</td>
-                  <td>{e.contentName ?? "—"}</td>
-                  <td>{e.venue ?? "—"}</td>
-                  <td>{e.durationMinutes} min</td>
-                  <td>₪{e.priceExclVat.toFixed(2)}</td>
-                  <td>₪{e.priceInclVat.toFixed(2)}</td>
-                  <td>
-                    <button type="button" className="link-button" onClick={() => startEdit(e)}>
-                      Edit
-                    </button>
-                  </td>
-                </tr>
-              )
-            )}
+            {filtered.map((e, idx) => (
+              <tr key={e.id}>
+                <td className="row-num">{idx + 1}</td>
+                <td>
+                  <button type="button" className="link-button" onClick={() => startEdit(e)}>
+                    Edit
+                  </button>
+                </td>
+                <td className="when-cell">
+                  <div className="when-chip">
+                    <div className="when-date">{formatDate(e.date)}</div>
+                    <div className="when-time">{e.time}</div>
+                  </div>
+                </td>
+                <td>
+                  <span className="name-chip">{e.name}</span>
+                </td>
+                <td>
+                  <Link to={`/orders/${e.orderId}`} className="order-name-chip">
+                    {e.orderName}
+                  </Link>
+                </td>
+                <td>
+                  <span className="name-chip">{e.customerName}</span>
+                </td>
+                <td>
+                  <StatusSelect
+                    value={e.status}
+                    disabled={statusUpdatingId === e.id}
+                    onChange={(status) => quickStatusChange(e.id, status)}
+                  />
+                </td>
+                <td>{e.eventType}</td>
+                <td>{e.contentName ?? "—"}</td>
+                <td>{e.venue ?? "—"}</td>
+                <td>{e.durationMinutes} min</td>
+                <td>₪{e.priceExclVat.toFixed(2)}</td>
+                <td>₪{e.priceInclVat.toFixed(2)}</td>
+              </tr>
+            ))}
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={13} className="muted">
@@ -366,6 +292,108 @@ export default function EventsListPage() {
           </tbody>
         </table>
         </div>
+      )}
+
+      {editingEvent && draft && (
+        <Modal title={`Edit event — ${editingEvent.name}`} onClose={cancelEdit}>
+          <div className="form-grid">
+            <label>
+              Name
+              <input value={draft.name} onChange={(ev) => setDraft({ ...draft, name: ev.target.value })} />
+            </label>
+            <label>
+              Status
+              <select value={draft.status} onChange={(ev) => setDraft({ ...draft, status: ev.target.value as Status })}>
+                {STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Date
+              <input type="date" value={draft.date} onChange={(ev) => setDraft({ ...draft, date: ev.target.value })} />
+            </label>
+            <label>
+              Time
+              <input type="time" value={draft.time} onChange={(ev) => setDraft({ ...draft, time: ev.target.value })} />
+            </label>
+            <label>
+              Transport time (minutes)
+              <input
+                type="number"
+                min={0}
+                value={draft.transportMinutes}
+                onChange={(ev) => setDraft({ ...draft, transportMinutes: Number(ev.target.value) })}
+              />
+            </label>
+            <label>
+              Event type
+              <select
+                value={draft.eventType}
+                onChange={(ev) => setDraft({ ...draft, eventType: ev.target.value as EventType })}
+              >
+                {EVENT_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Content
+              <select value={draft.contentId} onChange={(ev) => setDraft({ ...draft, contentId: Number(ev.target.value) })}>
+                {contentOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.language})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Duration (minutes)
+              <input
+                type="number"
+                min={1}
+                value={draft.durationMinutes}
+                onChange={(ev) => setDraft({ ...draft, durationMinutes: Number(ev.target.value) })}
+              />
+            </label>
+            <label>
+              Venue
+              <input value={draft.venue} onChange={(ev) => setDraft({ ...draft, venue: ev.target.value })} />
+            </label>
+            <label>
+              Price excl. VAT
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={draft.priceExclVat}
+                onChange={(ev) => setDraft({ ...draft, priceExclVat: Number(ev.target.value) })}
+              />
+            </label>
+            <label>
+              Price incl. VAT (18%)
+              <input type="text" readOnly value={`₪${toInclVat(Number(draft.priceExclVat) || 0).toFixed(2)}`} />
+            </label>
+            <label className="span-2">
+              Notes
+              <textarea rows={2} value={draft.notes} onChange={(ev) => setDraft({ ...draft, notes: ev.target.value })} />
+            </label>
+          </div>
+
+          {error && <div className="error-text">{error}</div>}
+          <div className="modal-footer">
+            <button type="button" onClick={saveEdit} disabled={saving}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+            <button type="button" className="link-button" onClick={cancelEdit}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
       )}
     </div>
   );

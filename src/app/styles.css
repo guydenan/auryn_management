@@ -331,21 +331,24 @@ button.danger {
 
 .when-cell {
   white-space: nowrap;
-  line-height: 1.4;
 }
 
-.when-cell .muted {
+.when-chip {
+  display: inline-block;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: #eef0fb;
+  line-height: 1.35;
+}
+
+.when-chip .when-date {
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.when-chip .when-time {
   font-size: 0.78rem;
-}
-
-.when-edit {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-}
-
-.when-edit input {
-  width: 100%;
+  color: #4a5aa8;
 }
 
 .order-name-chip {
@@ -426,9 +429,55 @@ button.danger {
   font-weight: 500;
 }
 
-.edit-row td {
-  background: #faf9f7;
-  padding: 1rem;
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 18, 14, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 1.5rem;
+}
+
+.modal-card {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px rgba(20, 15, 10, 0.25);
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.1rem 1.4rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-header h2 {
+  margin: 0;
+}
+
+.modal-header .link-button {
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+
+.modal-body {
+  padding: 1.4rem;
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.2rem;
 }
 
 .stat-tiles {
