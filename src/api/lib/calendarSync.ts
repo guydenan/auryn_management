@@ -45,7 +45,7 @@ function mainEventFields(event: SyncableEvent) {
 
 function travelEventFields(event: SyncableEvent) {
   return {
-    summary: `Drive to ${event.name}`,
+    summary: "Leave for event",
     location: event.venue,
     ...computeTravelTimes(event.date, event.time, event.transportMinutes),
   };
