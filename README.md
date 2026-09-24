@@ -59,13 +59,16 @@ npm run deploy
 API keys, client secrets, and tokens (Google OAuth, Green Invoice, etc.) are **never** pasted into a chat/AI session and never committed to git. There are two places they live instead:
 
 - **Local dev**: copy `.dev.vars.example` to `.dev.vars` (gitignored) and fill in real values yourself in a text editor. `wrangler dev` / `vite dev` read it automatically and expose the values as `env.*` bindings.
-- **Production (the real deployed Worker)**: run `npx wrangler secret put <NAME>` yourself in your own terminal — it prompts for the value interactively, so it's typed straight into Cloudflare and never appears in this conversation or in any file. Example: `npx wrangler secret put GOOGLE_CLIENT_ID`.
+- **Production (the real deployed Worker)**: run `npx wrangler secret put <NAME>` yourself in your own terminal — it prompts for the value interactively, so it's typed straight into Cloudflare and never appears in this conversation or in any file. Example: `npx wrangler secret put GOOGLE_CLIENT_ID`. It must be a real interactive terminal: run through Claude Code's `!` prefix it gets no prompt and silently uploads an **empty** secret (while still printing "Success").
 
 Once secrets are in place, the code that reads them (e.g. `src/api/integrations/calendar.ts`) is wired up as a normal code change — no need to ever type the secret values themselves anywhere Claude can see.
 
 ## Integrations
 
 - **Gmail Calendar sync** (`src/api/integrations/calendar.ts`, `src/api/lib/calendarSync.ts`) — live in production. Creating/editing/deleting an event keeps a linked Google Calendar event in sync (only when a calendar-relevant field actually changes), plus a second "Leave for event" travel event when `transportMinutes > 0`. Needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (see "Secrets & credentials" above).
+  - Writes to the primary calendar of **liadcompanyevents@gmail.com** (Google Cloud project `1098026195340`). The OAuth app must stay **"In production"** (Google Auth Platform → Audience): in "Testing" its refresh tokens expire after 7 days. Publishing requires a homepage and privacy policy URL — the app's `/privacy` page (`public/privacy.html`) serves that purpose.
+  - A failed sync is recorded in `events.calendar_sync_error` and shown as a **"⚠ Not in calendar · Retry"** badge on the Events list and order page (hover for Google's error, click to retry via `POST /api/events/:id/calendar-sync`). A failed event also re-syncs on its next edit.
+  - If the badge shows `invalid_grant`, the refresh token was revoked (or unused for 6 months): generate a new one in [OAuth Playground](https://developers.google.com/oauthplayground) (gear → own credentials, scope `https://www.googleapis.com/auth/calendar`, sign in as liadcompanyevents@gmail.com), update it in `.dev.vars` and via `wrangler secret put`, then click Retry on affected events. `credentials are not configured` means a secret is missing or empty.
 - **Green Invoice / Morning** (`src/api/integrations/greenInvoice.ts`) — live. `POST /api/orders/:id/billing-invoices` creates a real document (via `createInvoiceForOrder`, type/description from `customers.documentType`) for a staff-chosen subset of an order's `Complete` events, and `POST /api/billing-invoices/:id/mark-paid` marks one paid — see "Billing model" below. Needs `GREEN_INVOICE_GRANT_TYPE`, `GREEN_INVOICE_CLIENT_ID`, `GREEN_INVOICE_CLIENT_SECRET` (there's no sandbox for this API — it always hits the real account).
 
 ## Billing model
