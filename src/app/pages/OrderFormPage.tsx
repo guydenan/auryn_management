@@ -5,6 +5,7 @@ import { api, ApiError } from "../lib/api";
 import type { Customer, EventContentItem, OrderDetail, EventRow, BillingInvoice } from "../lib/types";
 import StatusBadge from "../components/StatusBadge";
 import Modal from "../components/Modal";
+import CalendarSyncWarning from "../components/CalendarSyncWarning";
 import { ORDER_STATUSES, ORDER_SOURCES, EVENT_TYPES, toInclVat, type OrderStatus } from "../../shared/constants";
 
 type EventFormRow = {
@@ -157,8 +158,10 @@ export default function OrderFormPage() {
         const created = await api.post<{ id: number }>("/orders", payload);
         navigate(`/orders/${created.id}`);
       } else {
-        await api.patch(`/orders/${id}`, payload);
-        navigate("/orders");
+        const updated = await api.patch<OrderDetail>(`/orders/${id}`, payload);
+        // Stay on the order if any event failed to sync, so the calendar warning is visible.
+        if (updated.events.some((e) => e.calendarSyncError)) await refreshOrder();
+        else navigate("/orders");
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to save order");
@@ -308,6 +311,15 @@ export default function OrderFormPage() {
               <div className="event-row-header">
                 <strong>Event {index + 1}</strong>
                 {original ? <StatusBadge status={original.status} /> : <StatusBadge status="Lead" />}
+                {original?.calendarSyncError && (
+                  <CalendarSyncWarning
+                    eventId={original.id}
+                    error={original.calendarSyncError}
+                    onChange={(calendarSyncError) =>
+                      setOriginalEvents((prev) => prev.map((e) => (e.id === original.id ? { ...e, calendarSyncError } : e)))
+                    }
+                  />
+                )}
                 <button type="button" className="link-button danger" onClick={() => remove(index)}>
                   Remove
                 </button>

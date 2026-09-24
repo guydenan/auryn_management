@@ -771,3 +771,9 @@ button.danger {
     height: 15px;
   }
 }
+
+.calendar-sync-warning {
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+}

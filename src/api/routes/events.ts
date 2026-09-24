@@ -5,7 +5,7 @@ import { getDb } from "../../db";
 import { events, orders, customers, eventContent, EVENT_STATUSES, EVENT_TYPES } from "../../db/schema";
 import { MANUALLY_SETTABLE_EVENT_STATUSES } from "../../shared/constants";
 import { toInclVat } from "../lib/vat";
-import { syncEventCalendarLinks, deleteEventCalendarLinks } from "../lib/calendarSync";
+import { syncEventCalendarLinks, retryEventCalendarLinks, deleteEventCalendarLinks } from "../lib/calendarSync";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
@@ -34,6 +34,7 @@ app.get("/", async (c) => {
       priceExclVat: events.priceExclVat,
       priceInclVat: events.priceInclVat,
       billingInvoiceId: events.billingInvoiceId,
+      calendarSyncError: events.calendarSyncError,
     })
     .from(events)
     .innerJoin(orders, eq(events.orderId, orders.id))
@@ -85,6 +86,16 @@ app.patch("/:id", async (c) => {
   await syncEventCalendarLinks(c.env, db, before, event);
 
   return c.json(event);
+});
+
+app.post("/:id/calendar-sync", async (c) => {
+  const id = Number(c.req.param("id"));
+  const db = getDb(c.env.DB);
+  const [event] = await db.select().from(events).where(eq(events.id, id)).limit(1);
+  if (!event) return c.json({ error: "Not found" }, 404);
+
+  const calendarSyncError = await retryEventCalendarLinks(c.env, db, event);
+  return c.json({ calendarSyncError });
 });
 
 app.delete("/:id", async (c) => {

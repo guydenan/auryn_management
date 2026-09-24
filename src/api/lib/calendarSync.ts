@@ -26,6 +26,7 @@ export type SyncableEvent = {
   notes: string | null;
   calendarEventId: string | null;
   calendarTravelEventId: string | null;
+  calendarSyncError: string | null;
 };
 
 const RELEVANT_FIELDS = ["name", "date", "time", "durationMinutes", "transportMinutes", "venue"] as const;
@@ -51,42 +52,82 @@ function travelEventFields(event: SyncableEvent) {
   };
 }
 
-/** Creates calendar events (main + travel if needed) for a brand-new event and persists the ids. */
-export async function createEventCalendarLinks(env: GoogleCreds, db: Db, event: SyncableEvent): Promise<void> {
-  try {
-    const calendarEventId = await createCalendarEvent(env, mainEventFields(event));
-    const calendarTravelEventId = event.transportMinutes > 0 ? await createCalendarEvent(env, travelEventFields(event)) : null;
-    await db.update(events).set({ calendarEventId, calendarTravelEventId }).where(eq(events.id, event.id));
-  } catch (err) {
-    console.error("Calendar sync (create) failed:", err);
-  }
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
-/** Updates (or creates/deletes as needed) the linked calendar events for an edited event — only if a calendar-relevant field actually changed. */
-export async function syncEventCalendarLinks(env: GoogleCreds, db: Db, before: SyncableEvent, after: SyncableEvent): Promise<void> {
-  if (!calendarRelevantFieldsChanged(before, after)) return;
+/**
+ * Brings an event's calendar entries (main + travel) in line with the event,
+ * persisting any newly created ids as soon as they exist so a later failure
+ * can't orphan them. Records the outcome in calendarSyncError (null on
+ * success) so failures are visible in the UI and can be retried.
+ *
+ * createMissingMain: legacy events that never had a calendar entry stay
+ * unlinked on ordinary edits; a missing main entry is only created for new
+ * events and for events whose earlier sync failed.
+ */
+async function reconcileCalendarLinks(
+  env: GoogleCreds,
+  db: Db,
+  event: SyncableEvent,
+  createMissingMain: boolean
+): Promise<string | null> {
+  const errors: string[] = [];
 
   try {
-    await updateCalendarEvent(env, after.calendarEventId, mainEventFields(after));
+    if (event.calendarEventId) {
+      await updateCalendarEvent(env, event.calendarEventId, mainEventFields(event));
+    } else if (createMissingMain) {
+      const calendarEventId = await createCalendarEvent(env, mainEventFields(event));
+      await db.update(events).set({ calendarEventId }).where(eq(events.id, event.id));
+    }
   } catch (err) {
-    console.error("Calendar sync (update) failed:", err);
+    console.error("Calendar sync (event) failed:", err);
+    errors.push(errorMessage(err));
   }
 
   try {
-    if (after.transportMinutes > 0) {
-      if (after.calendarTravelEventId) {
-        await updateCalendarEvent(env, after.calendarTravelEventId, travelEventFields(after));
+    if (event.transportMinutes > 0) {
+      if (event.calendarTravelEventId) {
+        await updateCalendarEvent(env, event.calendarTravelEventId, travelEventFields(event));
       } else {
-        const calendarTravelEventId = await createCalendarEvent(env, travelEventFields(after));
-        await db.update(events).set({ calendarTravelEventId }).where(eq(events.id, after.id));
+        const calendarTravelEventId = await createCalendarEvent(env, travelEventFields(event));
+        await db.update(events).set({ calendarTravelEventId }).where(eq(events.id, event.id));
       }
-    } else if (after.calendarTravelEventId) {
-      await deleteCalendarEvent(env, after.calendarTravelEventId);
-      await db.update(events).set({ calendarTravelEventId: null }).where(eq(events.id, after.id));
+    } else if (event.calendarTravelEventId) {
+      await deleteCalendarEvent(env, event.calendarTravelEventId);
+      await db.update(events).set({ calendarTravelEventId: null }).where(eq(events.id, event.id));
     }
   } catch (err) {
     console.error("Calendar sync (travel) failed:", err);
+    errors.push(errorMessage(err));
   }
+
+  const calendarSyncError = errors.length > 0 ? [...new Set(errors)].join("\n") : null;
+  if (calendarSyncError !== event.calendarSyncError) {
+    await db.update(events).set({ calendarSyncError }).where(eq(events.id, event.id));
+  }
+  return calendarSyncError;
+}
+
+/** Creates calendar events (main + travel if needed) for a brand-new event and persists the ids. */
+export async function createEventCalendarLinks(env: GoogleCreds, db: Db, event: SyncableEvent): Promise<void> {
+  await reconcileCalendarLinks(env, db, event, true);
+}
+
+/**
+ * Updates (or creates/deletes as needed) the linked calendar events for an edited event — only if a
+ * calendar-relevant field actually changed, or an earlier sync failed and still needs retrying.
+ */
+export async function syncEventCalendarLinks(env: GoogleCreds, db: Db, before: SyncableEvent, after: SyncableEvent): Promise<void> {
+  const pendingFailure = after.calendarSyncError !== null;
+  if (!calendarRelevantFieldsChanged(before, after) && !pendingFailure) return;
+  await reconcileCalendarLinks(env, db, after, pendingFailure);
+}
+
+/** Manual retry for an event whose last sync failed. Returns the new error, or null if it's now in sync. */
+export async function retryEventCalendarLinks(env: GoogleCreds, db: Db, event: SyncableEvent): Promise<string | null> {
+  return reconcileCalendarLinks(env, db, event, true);
 }
 
 /** Deletes both linked calendar events (main + travel), if present. Call once the DB row is gone. */

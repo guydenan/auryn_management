@@ -185,6 +185,7 @@ async function loadOrderDetail(db: ReturnType<typeof getDb>, id: number) {
       priceExclVat: events.priceExclVat,
       priceInclVat: events.priceInclVat,
       billingInvoiceId: events.billingInvoiceId,
+      calendarSyncError: events.calendarSyncError,
     })
     .from(events)
     .leftJoin(eventContent, eq(events.contentId, eventContent.id))

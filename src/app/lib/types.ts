@@ -69,6 +69,7 @@ export type EventRow = {
   priceExclVat: number;
   priceInclVat: number;
   billingInvoiceId?: number | null;
+  calendarSyncError?: string | null;
 };
 
 export type EventListItem = EventRow & {

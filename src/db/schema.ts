@@ -131,6 +131,8 @@ export const events = sqliteTable("events", {
   billingInvoiceId: integer("billing_invoice_id").references(() => billingInvoices.id),
   calendarEventId: text("calendar_event_id"),
   calendarTravelEventId: text("calendar_travel_event_id"),
+  // Last Google Calendar sync failure for this event; null once a sync succeeds.
+  calendarSyncError: text("calendar_sync_error"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });

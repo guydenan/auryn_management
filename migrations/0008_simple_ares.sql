@@ -1,0 +1,1 @@
+ALTER TABLE `events` ADD `calendar_sync_error` text;

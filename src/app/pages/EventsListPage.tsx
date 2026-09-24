@@ -5,6 +5,7 @@ import type { EventListItem, Customer, EventContentItem } from "../lib/types";
 import StatusSelect from "../components/StatusSelect";
 import StatusBadge from "../components/StatusBadge";
 import Modal from "../components/Modal";
+import CalendarSyncWarning from "../components/CalendarSyncWarning";
 import { formatDate } from "../lib/format";
 import { EVENT_STATUSES, EVENT_TYPES, toInclVat, manualEventStatusOptions, type EventStatus, type EventType } from "../../shared/constants";
 
@@ -84,7 +85,7 @@ export default function EventsListPage() {
     (dateFrom !== todayIso() ? 1 : 0) +
     (dateTo ? 1 : 0);
 
-  async function quickStatusChange(id: number, status: Status) {
+  async function quickStatusChange(id: number, status: EventStatus) {
     const previous = events;
     setEvents((rows) => rows.map((r) => (r.id === id ? { ...r, status } : r)));
     setStatusUpdatingId(id);
@@ -262,6 +263,17 @@ export default function EventsListPage() {
                 </td>
                 <td>
                   <span className="name-chip">{e.name}</span>
+                  {e.calendarSyncError && (
+                    <div>
+                      <CalendarSyncWarning
+                        eventId={e.id}
+                        error={e.calendarSyncError}
+                        onChange={(calendarSyncError) =>
+                          setEvents((rows) => rows.map((r) => (r.id === e.id ? { ...r, calendarSyncError } : r)))
+                        }
+                      />
+                    </div>
+                  )}
                 </td>
                 <td>
                   <Link to={`/orders/${e.orderId}`} className="order-name-chip">
