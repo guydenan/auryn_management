@@ -8,7 +8,8 @@
     "deploy": "npm run build && wrangler deploy",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "wrangler d1 migrations apply auryn-db --local",
+    "db:migrate:local": "node scripts/wrangler-local.mjs d1 migrations apply auryn-db --local",
+    "db:local": "node scripts/wrangler-local.mjs d1 execute auryn-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply auryn-db --remote",
     "cf-typegen": "wrangler types"
   },
@@ -23,7 +24,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.54.4",
+    "@cloudflare/vite-plugin": "^1.60.0",
     "@cloudflare/workers-types": "^5.20260903.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
@@ -31,6 +32,6 @@
     "drizzle-kit": "^0.28.1",
     "typescript": "^5.6.3",
     "vite": "^6.0.3",
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.139.0"
   }
 }

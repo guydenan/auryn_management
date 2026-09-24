@@ -45,7 +45,7 @@ Event management app: customers, orders, events, and invoice files — on Cloudf
    ```
    Open the printed local URL. The first visit prompts you to create the initial admin account.
 
-   Note: on Windows, use `@cloudflare/vite-plugin@^1.54` or newer — older 0.x versions hit a local-D1 `SQLITE_READONLY` bug unrelated to this app's code.
+   Local D1/R2 state lives in `~/.auryn-management/wrangler-state` (override with `AURYN_LOCAL_STATE`), not in the project's `.wrangler/` folder: antivirus folder protection (e.g. Norton Data Protector on Desktop) silently blocks workerd from writing there, which shows up as local-D1 `SQLITE_READONLY` / "internal error". Use `npm run db:local -- --command "SELECT ..."` for ad-hoc local queries so they hit the same state.
 
 ## Deploying
 
