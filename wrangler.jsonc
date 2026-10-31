@@ -4,6 +4,10 @@
   "main": "src/worker.ts",
   "compatibility_date": "2024-11-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Workers Logs: request + console logs, viewable in the Cloudflare dashboard (Workers → auryn-management → Logs).
+  "observability": {
+    "enabled": true
+  },
   "assets": {
     "not_found_handling": "single-page-application",
     "binding": "ASSETS"
