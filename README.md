@@ -16,7 +16,7 @@ Event management app: customers, orders, events, and invoice files — on Cloudf
 - **Customers** (`/customers`) — list + detail page with each customer's contacts.
 - **Event Content** (`/settings/event-content`) — the reusable content catalog events pick from (name + language).
 - **Users** (`/settings/users`, admin only) — staff accounts and roles.
-- **Reports** (`/reports`) — annual income dashboard: revenue earned (Complete + Payment Received) vs. total pipeline, a monthly bar chart, and breakdowns by status and by customer. Year is selectable from a dropdown.
+- **Reports** (`/reports`) — annual income dashboard: net revenue earned (Complete, Invoice Sent + Payment Received, after commission) vs. total pipeline, a monthly bar chart, and breakdowns by status and by customer. Year is selectable from a dropdown.
 
 ## First-time setup
 
@@ -83,7 +83,8 @@ Order and event status are independent and mean different things:
 - VAT is fixed at 18% (`src/shared/constants.ts`); event `priceInclVat` is computed and stored at save time so historical events keep their original amount if the rate ever changes.
 - `orders.customerId` is required — this was inferred (not explicitly in the original spec) since an order needs a customer to invoice against.
 - `customers.taxId` is optional (not mandatory), per a later change from the initial spec.
-- Reports' "revenue earned" = events with status `Complete` or `Payment Received`; the KPI tile also breaks out how many of those are specifically `Payment Received` (i.e. actually paid, not just delivered).
+- Reports' "revenue earned" = events with status `Complete`, `Invoice Sent` or `Payment Received` (i.e. delivered, whether or not invoiced/paid yet — an interim definition that may change); the KPI tile also breaks out how many of those are specifically `Payment Received` (actually paid).
+- All Reports amounts are **net of the customer's commission** (agency fee), computed with the same `applyCommission` used for invoice line prices — using each customer's *current* rate.
 
 ## Historical data import
 Legacy order/event data (Airtable CSV export) was imported directly into D1 via `wrangler d1 execute`. A handful of customers created during that import have placeholder emails (`*.@placeholder.invalid`) because the source export had no real contact info for them — worth replacing with real addresses from the Customers page when known.

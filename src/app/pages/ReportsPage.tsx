@@ -3,7 +3,9 @@ import { api } from "../lib/api";
 import type { EventListItem } from "../lib/types";
 import { EVENT_STATUSES, applyCommission, toInclVat } from "../../shared/constants";
 
-const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const EARNED_STATUSES: readonly string[] = ["Complete", "Invoice Sent", "Payment Received"];
+
+const MONTH_LABELS =["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function formatCurrency(n: number) {
   return `₪${n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -46,12 +48,10 @@ export default function ReportsPage() {
         }),
     [events, year]
   );
-  // "Earned" = the event has happened or been paid for (Complete or Payment Received),
-  // as opposed to still-pipeline statuses (Lead/Invited).
-  const confirmed = useMemo(
-    () => yearEvents.filter((e) => e.status === "Complete" || e.status === "Payment Received"),
-    [yearEvents]
-  );
+  // "Earned" = the event has happened, whether or not it's been invoiced or paid yet
+  // (Complete, Invoice Sent or Payment Received), as opposed to still-pipeline
+  // statuses (Lead/Invited). Interim definition; may change.
+  const confirmed = useMemo(() => yearEvents.filter((e) => EARNED_STATUSES.includes(e.status)), [yearEvents]);
   const paidCount = confirmed.filter((e) => e.status === "Payment Received").length;
 
   const confirmedExcl = confirmed.reduce((s, e) => s + e.netExcl, 0);
@@ -118,7 +118,7 @@ export default function ReportsPage() {
           <div className="stat-label">Revenue earned (net, excl. VAT)</div>
           <div className="stat-value">{formatCurrency(confirmedExcl)}</div>
           <div className="stat-sub">
-            {formatCurrency(confirmedIncl)} incl. VAT · Complete + Payment Received
+            {formatCurrency(confirmedIncl)} incl. VAT · Complete, Invoice Sent + Payment Received
             {confirmedGrossExcl > confirmedExcl &&
               ` · ${formatCurrency(confirmedGrossExcl)} before ${formatCurrency(confirmedGrossExcl - confirmedExcl)} commission`}
           </div>
