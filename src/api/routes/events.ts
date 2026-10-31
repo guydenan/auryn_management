@@ -19,6 +19,7 @@ app.get("/", async (c) => {
       orderName: orders.name,
       customerId: orders.customerId,
       customerName: customers.displayName,
+      customerCommissionRate: customers.commissionRate,
       name: events.name,
       status: events.status,
       notes: events.notes,

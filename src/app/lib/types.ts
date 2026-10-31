@@ -76,6 +76,7 @@ export type EventListItem = EventRow & {
   orderName: string;
   customerId: number;
   customerName: string;
+  customerCommissionRate?: number | null;
 };
 
 export type Invoice = {

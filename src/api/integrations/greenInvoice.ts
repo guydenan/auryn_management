@@ -14,7 +14,7 @@
  * "Invoice Sent".
  */
 
-import type { DocumentType } from "../../shared/constants";
+import { applyCommission, type DocumentType } from "../../shared/constants";
 
 /** Green Invoice / Morning API numeric document type codes, per the account's own numbering. */
 export const GREEN_INVOICE_DOCUMENT_TYPE_CODES: Record<DocumentType, number> = {
@@ -81,12 +81,6 @@ function addDaysIso(iso: string, days: number): string {
 function formatDdMmYyyy(iso: string): string {
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
-}
-
-/** Reduces a price by the customer's commission rate (a percentage, e.g. 20 for 20%), if set. */
-function applyCommission(price: number, commissionRate?: number | null): number {
-  if (!commissionRate || commissionRate <= 0) return price;
-  return Math.round(price * (1 - commissionRate / 100) * 100) / 100;
 }
 
 export type CustomerForInvoicing = {

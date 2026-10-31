@@ -56,3 +56,12 @@ export const VAT_RATE = 0.18;
 export function toInclVat(exclVat: number): number {
   return Math.round(exclVat * (1 + VAT_RATE) * 100) / 100;
 }
+
+/**
+ * Reduces a price by the customer's commission rate (a percentage, e.g. 20 for 20%), if set.
+ * Used both for invoice line prices and for net revenue in Reports, so the two always agree.
+ */
+export function applyCommission(price: number, commissionRate?: number | null): number {
+  if (!commissionRate || commissionRate <= 0) return price;
+  return Math.round(price * (1 - commissionRate / 100) * 100) / 100;
+}

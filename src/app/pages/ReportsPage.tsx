@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import type { EventListItem } from "../lib/types";
-import { EVENT_STATUSES } from "../../shared/constants";
+import { EVENT_STATUSES, applyCommission, toInclVat } from "../../shared/constants";
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -33,8 +33,17 @@ export default function ReportsPage() {
   }, [events]);
 
   // Canceled events are dropped from reporting entirely, everywhere below.
+  // All amounts are net of the customer's commission (agency fee) — what is
+  // actually invoiced — using the same calculation as invoice creation. Note it
+  // uses each customer's current rate, not the rate at the time of invoicing.
   const yearEvents = useMemo(
-    () => events.filter((e) => e.date.slice(0, 4) === String(year) && e.status !== "Canceled"),
+    () =>
+      events
+        .filter((e) => e.date.slice(0, 4) === String(year) && e.status !== "Canceled")
+        .map((e) => {
+          const netExcl = applyCommission(e.priceExclVat, e.customerCommissionRate);
+          return { ...e, netExcl, netIncl: toInclVat(netExcl) };
+        }),
     [events, year]
   );
   // "Earned" = the event has happened or been paid for (Complete or Payment Received),
@@ -45,16 +54,17 @@ export default function ReportsPage() {
   );
   const paidCount = confirmed.filter((e) => e.status === "Payment Received").length;
 
-  const confirmedExcl = confirmed.reduce((s, e) => s + e.priceExclVat, 0);
-  const confirmedIncl = confirmed.reduce((s, e) => s + e.priceInclVat, 0);
-  const pipelineExcl = yearEvents.reduce((s, e) => s + e.priceExclVat, 0);
-  const pipelineIncl = yearEvents.reduce((s, e) => s + e.priceInclVat, 0);
+  const confirmedExcl = confirmed.reduce((s, e) => s + e.netExcl, 0);
+  const confirmedIncl = confirmed.reduce((s, e) => s + e.netIncl, 0);
+  const confirmedGrossExcl = confirmed.reduce((s, e) => s + e.priceExclVat, 0);
+  const pipelineExcl = yearEvents.reduce((s, e) => s + e.netExcl, 0);
+  const pipelineIncl = yearEvents.reduce((s, e) => s + e.netIncl, 0);
 
   const monthly = useMemo(() => {
     const totals = Array(12).fill(0);
     for (const e of confirmed) {
       const month = Number(e.date.slice(5, 7)) - 1;
-      totals[month] += e.priceExclVat;
+      totals[month] += e.netExcl;
     }
     return totals;
   }, [confirmed]);
@@ -66,18 +76,18 @@ export default function ReportsPage() {
       return {
         status: s,
         count: rows.length,
-        totalExcl: rows.reduce((sum, e) => sum + e.priceExclVat, 0),
-        totalIncl: rows.reduce((sum, e) => sum + e.priceInclVat, 0),
+        totalExcl: rows.reduce((sum, e) => sum + e.netExcl, 0),
+        totalIncl: rows.reduce((sum, e) => sum + e.netIncl, 0),
       };
     }).filter((r) => r.count > 0);
   }, [yearEvents]);
 
   const byCustomer = useMemo(() => {
-    const map = new Map<string, { count: number; totalExcl: number }>();
+    const map = new Map<string, { count: number; commissionRate: number; totalExcl: number }>();
     for (const e of confirmed) {
-      const cur = map.get(e.customerName) ?? { count: 0, totalExcl: 0 };
+      const cur = map.get(e.customerName) ?? { count: 0, commissionRate: e.customerCommissionRate ?? 0, totalExcl: 0 };
       cur.count += 1;
-      cur.totalExcl += e.priceExclVat;
+      cur.totalExcl += e.netExcl;
       map.set(e.customerName, cur);
     }
     return Array.from(map.entries())
@@ -105,12 +115,16 @@ export default function ReportsPage() {
 
       <div className="stat-tiles">
         <div className="stat-tile">
-          <div className="stat-label">Revenue earned (excl. VAT)</div>
+          <div className="stat-label">Revenue earned (net, excl. VAT)</div>
           <div className="stat-value">{formatCurrency(confirmedExcl)}</div>
-          <div className="stat-sub">{formatCurrency(confirmedIncl)} incl. VAT · Complete + Payment Received</div>
+          <div className="stat-sub">
+            {formatCurrency(confirmedIncl)} incl. VAT · Complete + Payment Received
+            {confirmedGrossExcl > confirmedExcl &&
+              ` · ${formatCurrency(confirmedGrossExcl)} before ${formatCurrency(confirmedGrossExcl - confirmedExcl)} commission`}
+          </div>
         </div>
         <div className="stat-tile">
-          <div className="stat-label">Pipeline revenue (all statuses, excl. VAT)</div>
+          <div className="stat-label">Pipeline revenue (net, all statuses, excl. VAT)</div>
           <div className="stat-value">{formatCurrency(pipelineExcl)}</div>
           <div className="stat-sub">{formatCurrency(pipelineIncl)} incl. VAT</div>
         </div>
@@ -122,12 +136,12 @@ export default function ReportsPage() {
         <div className="stat-tile">
           <div className="stat-label">Avg. earned event value</div>
           <div className="stat-value">{formatCurrency(confirmed.length ? confirmedExcl / confirmed.length : 0)}</div>
-          <div className="stat-sub">excl. VAT</div>
+          <div className="stat-sub">net, excl. VAT</div>
         </div>
       </div>
 
       <div className="chart-card">
-        <h2 style={{ marginTop: 0 }}>Revenue earned by month (excl. VAT)</h2>
+        <h2 style={{ marginTop: 0 }}>Revenue earned by month (net, excl. VAT)</h2>
         <div className="bar-chart">
           {monthly.map((v, i) => (
             <div className="bar-chart-col" key={i}>
@@ -147,8 +161,8 @@ export default function ReportsPage() {
             <th className="row-num">#</th>
             <th>Status</th>
             <th>Events</th>
-            <th>Total excl. VAT</th>
-            <th>Total incl. VAT</th>
+            <th>Net excl. VAT</th>
+            <th>Net incl. VAT</th>
           </tr>
         </thead>
         <tbody>
@@ -180,7 +194,8 @@ export default function ReportsPage() {
             <th className="row-num">#</th>
             <th>Customer</th>
             <th>Events</th>
-            <th>Total excl. VAT</th>
+            <th>Commission</th>
+            <th>Net total excl. VAT</th>
           </tr>
         </thead>
         <tbody>
@@ -189,12 +204,13 @@ export default function ReportsPage() {
               <td className="row-num">{idx + 1}</td>
               <td>{r.customerName}</td>
               <td>{r.count}</td>
+              <td>{r.commissionRate > 0 ? `${r.commissionRate}%` : "—"}</td>
               <td>{formatCurrency(r.totalExcl)}</td>
             </tr>
           ))}
           {byCustomer.length === 0 && (
             <tr>
-              <td colSpan={4} className="muted">
+              <td colSpan={5} className="muted">
                 No confirmed revenue in {year}.
               </td>
             </tr>
