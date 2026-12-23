@@ -7,6 +7,14 @@ import StatusSelect from "../components/StatusSelect";
 import { formatDate } from "../lib/format";
 import { ORDER_STATUSES, ORDER_SOURCES, orderStatusOptions, type OrderStatus, type OrderSource } from "../../shared/constants";
 
+type SortOrder = "newest" | "oldest" | "created";
+
+const SORT_LABELS: Record<SortOrder, string> = {
+  newest: "Event date: newest first",
+  oldest: "Event date: oldest first",
+  created: "Recently created first",
+};
+
 export default function OrdersListPage() {
   const [orders, setOrders] = useState<OrderListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -14,7 +22,8 @@ export default function OrdersListPage() {
   const [sourceFilter, setSourceFilter] = useState<OrderSource | "All">("All");
   const [customerFilter, setCustomerFilter] = useState<string>("All");
   const [nameFilter, setNameFilter] = useState("");
-  const [upcomingOnly, setUpcomingOnly] = useState(true);
+  const [upcomingOnly, setUpcomingOnly] = useState(false);
+  const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -55,15 +64,23 @@ export default function OrdersListPage() {
       const needle = nameFilter.trim().toLowerCase();
       rows = rows.filter((o) => o.name.toLowerCase().includes(needle));
     }
-    return rows;
-  }, [orders, statusFilter, sourceFilter, customerFilter, nameFilter, upcomingOnly]);
+    // The server returns orders newest-created first, which is the "created" order.
+    if (sortOrder === "created") return rows;
+    // By nearest event date; orders without events go last.
+    return [...rows].sort((a, b) => {
+      if (!a.nearestEventDate || !b.nearestEventDate) return a.nearestEventDate ? -1 : b.nearestEventDate ? 1 : 0;
+      const cmp = a.nearestEventDate.localeCompare(b.nearestEventDate);
+      return sortOrder === "newest" ? -cmp : cmp;
+    });
+  }, [orders, statusFilter, sourceFilter, customerFilter, nameFilter, upcomingOnly, sortOrder]);
 
   const activeFilterCount =
     (statusFilter !== "All" ? 1 : 0) +
     (sourceFilter !== "All" ? 1 : 0) +
     (customerFilter !== "All" ? 1 : 0) +
     (nameFilter.trim() ? 1 : 0) +
-    (upcomingOnly ? 0 : 1); // upcomingOnly=true is the default, so only count when turned off
+    (upcomingOnly ? 1 : 0) +
+    (sortOrder !== "newest" ? 1 : 0);
 
   return (
     <div>
@@ -103,6 +120,16 @@ export default function OrdersListPage() {
           <label className="toggle-row">
             <input type="checkbox" checked={upcomingOnly} onChange={(e) => setUpcomingOnly(e.target.checked)} />
             Upcoming only
+          </label>
+          <label>
+            Sort
+            <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value as SortOrder)}>
+              {(Object.keys(SORT_LABELS) as SortOrder[]).map((k) => (
+                <option key={k} value={k}>
+                  {SORT_LABELS[k]}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             Source
