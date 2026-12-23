@@ -6,12 +6,27 @@ import StatusSelect from "../components/StatusSelect";
 import StatusBadge from "../components/StatusBadge";
 import Modal from "../components/Modal";
 import CalendarSyncWarning from "../components/CalendarSyncWarning";
+import TimeInput from "../components/TimeInput";
 import { formatDate } from "../lib/format";
 import { EVENT_STATUSES, EVENT_TYPES, toInclVat, manualEventStatusOptions, type EventStatus, type EventType } from "../../shared/constants";
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+/** Local date as YYYY-MM-DD, offset by a number of days. */
+function localIso(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+const COMING_SOON_DAYS = 30;
+
+type View = "all" | "upcoming" | "canceled";
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: "all", label: "All events" },
+  { id: "upcoming", label: `Coming soon (${COMING_SOON_DAYS} days)` },
+  { id: "canceled", label: "Canceled" },
+];
 
 type EditDraft = {
   name: string;
@@ -33,12 +48,13 @@ export default function EventsListPage() {
   const [contentOptions, setContentOptions] = useState<EventContentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [view, setView] = useState<View>("all");
   const [statusFilter, setStatusFilter] = useState<EventStatus | "All">("All");
   const [typeFilter, setTypeFilter] = useState<EventType | "All">("All");
   const [customerFilter, setCustomerFilter] = useState<number | "All">("All");
-  const [dateFrom, setDateFrom] = useState(todayIso());
+  const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [sortDir, setSortDir] = useState<"nearest" | "oldest">("nearest");
+  const [sortDir, setSortDir] = useState<"newest" | "oldest">("newest");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [editingEvent, setEditingEvent] = useState<EventListItem | null>(null);
@@ -64,26 +80,41 @@ export default function EventsListPage() {
   useEffect(load, []);
 
   const filtered = useMemo(() => {
-    let rows = events;
+    // Canceled events only show in the Canceled view.
+    let rows = view === "canceled" ? events.filter((e) => e.status === "Canceled") : events.filter((e) => e.status !== "Canceled");
+    if (view === "upcoming") {
+      const from = localIso();
+      const to = localIso(COMING_SOON_DAYS);
+      rows = rows.filter((e) => e.date >= from && e.date <= to);
+    } else {
+      if (dateFrom) rows = rows.filter((e) => e.date >= dateFrom);
+      if (dateTo) rows = rows.filter((e) => e.date <= dateTo);
+    }
     if (statusFilter !== "All") rows = rows.filter((e) => e.status === statusFilter);
     if (typeFilter !== "All") rows = rows.filter((e) => e.eventType === typeFilter);
     if (customerFilter !== "All") rows = rows.filter((e) => e.customerId === customerFilter);
-    if (dateFrom) rows = rows.filter((e) => e.date >= dateFrom);
-    if (dateTo) rows = rows.filter((e) => e.date <= dateTo);
 
-    const sorted = [...rows].sort((a, b) => {
+    // Coming soon always lists the soonest event first; the other views follow the sort toggle (newest first by default).
+    const ascending = view === "upcoming" || sortDir === "oldest";
+    return [...rows].sort((a, b) => {
       const cmp = a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date);
-      return sortDir === "nearest" ? cmp : -cmp;
+      return ascending ? cmp : -cmp;
     });
-    return sorted;
-  }, [events, statusFilter, typeFilter, customerFilter, dateFrom, dateTo, sortDir]);
+  }, [events, view, statusFilter, typeFilter, customerFilter, dateFrom, dateTo, sortDir]);
+
+  const statusOptions = view === "canceled" ? [] : EVENT_STATUSES.filter((s) => s !== "Canceled");
+
+  function changeView(next: View) {
+    setView(next);
+    setStatusFilter("All");
+  }
 
   const activeFilterCount =
     (statusFilter !== "All" ? 1 : 0) +
     (typeFilter !== "All" ? 1 : 0) +
     (customerFilter !== "All" ? 1 : 0) +
-    (dateFrom !== todayIso() ? 1 : 0) +
-    (dateTo ? 1 : 0);
+    (view !== "upcoming" && dateFrom ? 1 : 0) +
+    (view !== "upcoming" && dateTo ? 1 : 0);
 
   async function quickStatusChange(id: number, status: EventStatus) {
     const previous = events;
@@ -156,23 +187,33 @@ export default function EventsListPage() {
         <h1>Events Schedule</h1>
       </div>
 
+      <div className="status-chips view-tabs">
+        {VIEWS.map((v) => (
+          <button key={v.id} type="button" className={`status-chip ${view === v.id ? "active" : ""}`} onClick={() => changeView(v.id)}>
+            {v.label}
+          </button>
+        ))}
+      </div>
+
       <button type="button" className="filters-toggle" onClick={() => setFiltersOpen((v) => !v)}>
         Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""} {filtersOpen ? "▲" : "▼"}
       </button>
 
       <div className={`filters-section ${filtersOpen ? "open" : ""}`}>
         <div className="filter-bar filter-row">
+          {statusOptions.length > 0 && (
           <label>
             Status
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as EventStatus | "All")}>
               <option value="All">All</option>
-              {EVENT_STATUSES.map((s) => (
+              {statusOptions.map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>
               ))}
             </select>
           </label>
+          )}
           <label>
             Type
             <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as EventType | "All")}>
@@ -198,26 +239,32 @@ export default function EventsListPage() {
               ))}
             </select>
           </label>
-          <label>
-            From date
-            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-          </label>
-          <label>
-            To date
-            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-          </label>
-          <button
-            type="button"
-            onClick={() => {
-              setDateFrom("");
-              setDateTo("");
-            }}
-          >
-            Show all (incl. past)
-          </button>
-          <button type="button" onClick={() => setSortDir((d) => (d === "nearest" ? "oldest" : "nearest"))}>
-            {sortDir === "nearest" ? "Nearest first" : "Oldest first"}
-          </button>
+          {view !== "upcoming" && (
+            <>
+              <label>
+                From date
+                <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+              </label>
+              <label>
+                To date
+                <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              </label>
+              {(dateFrom || dateTo) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateFrom("");
+                    setDateTo("");
+                  }}
+                >
+                  Clear dates
+                </button>
+              )}
+              <button type="button" onClick={() => setSortDir((d) => (d === "newest" ? "oldest" : "newest"))}>
+                {sortDir === "newest" ? "Newest first" : "Oldest first"}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -309,7 +356,11 @@ export default function EventsListPage() {
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={13} className="muted">
-                  No events match these filters.
+                  {view === "upcoming"
+                    ? `No events in the next ${COMING_SOON_DAYS} days.`
+                    : view === "canceled"
+                      ? "No canceled events."
+                      : "No events match these filters."}
                 </td>
               </tr>
             )}
@@ -350,7 +401,7 @@ export default function EventsListPage() {
             </label>
             <label>
               Time
-              <input type="time" value={draft.time} onChange={(ev) => setDraft({ ...draft, time: ev.target.value })} />
+              <TimeInput value={draft.time} onChange={(time) => setDraft({ ...draft, time })} />
             </label>
             <label>
               Transport time (minutes)

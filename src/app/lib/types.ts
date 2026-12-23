@@ -104,6 +104,7 @@ export type OrderListItem = {
   totalExclVat: number;
   totalInclVat: number;
   nextEventDate?: string | null;
+  nearestEventDate?: string | null;
   eventStatusCounts: Partial<Record<EventStatus, number>>;
   billingComplete: boolean;
 };

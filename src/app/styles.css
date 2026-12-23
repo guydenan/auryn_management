@@ -184,6 +184,21 @@ textarea {
   resize: vertical;
 }
 
+.time-input {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.time-input select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.time-input span {
+  font-weight: 600;
+}
+
 button {
   background: var(--primary);
   color: var(--primary-text);

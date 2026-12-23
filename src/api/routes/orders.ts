@@ -1,11 +1,11 @@
 import { Hono } from "hono";
-import { eq, sql, and, or, notInArray, inArray, ne } from "drizzle-orm";
+import { eq, sql, and, or, notInArray, inArray, ne, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
 import { orders, events, customers, eventContent, invoices, billingInvoices, ORDER_STATUSES, ORDER_SOURCES, EVENT_TYPES } from "../../db/schema";
 import type { OrderStatus, EventStatus } from "../../shared/constants";
 import { toInclVat } from "../lib/vat";
-import { createEventCalendarLinks, syncEventCalendarLinks, deleteEventCalendarLinks } from "../lib/calendarSync";
+import { createEventCalendarLinks, syncEventCalendarLinks, deleteEventCalendarLinks, retryEventCalendarLinks } from "../lib/calendarSync";
 import type { AppEnv } from "../types";
 
 const app = new Hono<AppEnv>();
@@ -22,9 +22,15 @@ const TOTAL_INCL = sql<number>`(SELECT COALESCE(SUM(e.price_incl_vat), 0) FROM e
 const NEXT_EVENT_DATE = sql<
   string | null
 >`(SELECT MIN(e.date) FROM events e WHERE e.order_id = orders.id AND e.status != 'Canceled' AND e.date >= date('now'))`.as("next_event_date");
+/** The order's next upcoming event date, or, if it has none, its most recent past one. Canceled events are ignored. */
+const NEAREST_EVENT_DATE = sql<string | null>`COALESCE(
+  (SELECT MIN(e.date) FROM events e WHERE e.order_id = orders.id AND e.status != 'Canceled' AND e.date >= date('now')),
+  (SELECT MAX(e.date) FROM events e WHERE e.order_id = orders.id AND e.status != 'Canceled')
+)`.as("nearest_event_date");
 
 /** Initial status for a newly-created event, based on its parent order's current status. */
 function initialEventStatus(orderStatus: OrderStatus): EventStatus {
+  if (orderStatus === "Canceled") return "Canceled";
   return orderStatus === "Invited" ? "Invited" : "Lead";
 }
 
@@ -56,6 +62,7 @@ app.get("/", async (c) => {
       totalExclVat: TOTAL_EXCL,
       totalInclVat: TOTAL_INCL,
       nextEventDate: NEXT_EVENT_DATE,
+      nearestEventDate: NEAREST_EVENT_DATE,
     })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
@@ -90,14 +97,14 @@ const eventInputSchema = z.object({
   time: z.string().min(1),
   transportMinutes: z.number().nonnegative(),
   eventType: z.enum(EVENT_TYPES),
-  contentId: z.number(),
+  contentId: z.number().int().positive("Content is required"),
   durationMinutes: z.number().positive(),
   venue: z.string().optional().nullable(),
   priceExclVat: z.number().nonnegative(),
 });
 
 const orderInputSchema = z.object({
-  customerId: z.number(),
+  customerId: z.number().int().positive("Customer is required"),
   name: z.string().min(1),
   status: z.enum(ORDER_STATUSES).default("Lead"),
   notes: z.string().optional().nullable(),
@@ -323,6 +330,23 @@ app.patch("/:id", async (c) => {
         const [inserted] = await db.insert(events).values(values).returning();
         await createEventCalendarLinks(c.env, db, inserted);
       }
+    }
+  }
+
+  // A canceled order cancels its remaining events, which also takes them off the calendar.
+  // (Canceling is refused above once any event is Complete or later, so only Lead/Invited ones are left.)
+  // Saving an already-canceled order also cleans up entries left over from before this rule existed.
+  if (order.status === "Canceled") {
+    await db
+      .update(events)
+      .set({ status: "Canceled", updatedAt: new Date().toISOString() })
+      .where(and(eq(events.orderId, id), ne(events.status, "Canceled")));
+    const stillOnCalendar = await db
+      .select()
+      .from(events)
+      .where(and(eq(events.orderId, id), or(isNotNull(events.calendarEventId), isNotNull(events.calendarTravelEventId))));
+    for (const ev of stillOnCalendar) {
+      await retryEventCalendarLinks(c.env, db, ev);
     }
   }
 

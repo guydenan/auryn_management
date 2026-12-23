@@ -151,8 +151,7 @@ export default function OrdersListPage() {
               <th>Events</th>
               <th>Total excl. VAT</th>
               <th>Total incl. VAT</th>
-              <th>Next event</th>
-              <th>Created</th>
+              <th>Nearest event</th>
             </tr>
           </thead>
           <tbody>
@@ -190,13 +189,20 @@ export default function OrdersListPage() {
                 <td>{o.numberOfEvents}</td>
                 <td>₪{o.totalExclVat.toFixed(2)}</td>
                 <td>₪{o.totalInclVat.toFixed(2)}</td>
-                <td className="when-cell">{o.nextEventDate ? formatDate(o.nextEventDate) : "—"}</td>
-                <td>{new Date(o.createdAt).toLocaleDateString()}</td>
+                <td className="when-cell">
+                  {o.nearestEventDate ? (
+                    <span className={o.nextEventDate ? undefined : "muted"} title={o.nextEventDate ? "Next upcoming event" : "No upcoming events: last past event"}>
+                      {formatDate(o.nearestEventDate)}
+                    </span>
+                  ) : (
+                    "—"
+                  )}
+                </td>
               </tr>
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={11} className="muted">
+                <td colSpan={10} className="muted">
                   No orders match these filters.
                 </td>
               </tr>

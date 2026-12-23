@@ -17,6 +17,7 @@ type GoogleCreds = {
 
 export type SyncableEvent = {
   id: number;
+  status?: string;
   name: string;
   date: string;
   time: string;
@@ -72,6 +73,9 @@ async function reconcileCalendarLinks(
   event: SyncableEvent,
   createMissingMain: boolean
 ): Promise<string | null> {
+  // A canceled event must not stay on the calendar: remove its entries instead of syncing them.
+  if (event.status === "Canceled") return removeCanceledEventCalendarLinks(env, db, event);
+
   const errors: string[] = [];
 
   try {
@@ -110,6 +114,27 @@ async function reconcileCalendarLinks(
   return calendarSyncError;
 }
 
+/** Deletes a canceled event's calendar entries and clears the stored ids. Records a failure so it can be retried. */
+async function removeCanceledEventCalendarLinks(env: GoogleCreds, db: Db, event: SyncableEvent): Promise<string | null> {
+  const errors: string[] = [];
+  const cleared: { calendarEventId?: null; calendarTravelEventId?: null } = {};
+  for (const key of ["calendarEventId", "calendarTravelEventId"] as const) {
+    if (!event[key]) continue;
+    try {
+      await deleteCalendarEvent(env, event[key]);
+      cleared[key] = null;
+    } catch (err) {
+      console.error("Calendar sync (remove canceled) failed:", err);
+      errors.push(errorMessage(err));
+    }
+  }
+  const calendarSyncError = errors.length > 0 ? [...new Set(errors)].join("\n") : null;
+  if (Object.keys(cleared).length > 0 || calendarSyncError !== event.calendarSyncError) {
+    await db.update(events).set({ ...cleared, calendarSyncError }).where(eq(events.id, event.id));
+  }
+  return calendarSyncError;
+}
+
 /** Creates calendar events (main + travel if needed) for a brand-new event and persists the ids. */
 export async function createEventCalendarLinks(env: GoogleCreds, db: Db, event: SyncableEvent): Promise<void> {
   await reconcileCalendarLinks(env, db, event, true);
@@ -121,7 +146,8 @@ export async function createEventCalendarLinks(env: GoogleCreds, db: Db, event: 
  */
 export async function syncEventCalendarLinks(env: GoogleCreds, db: Db, before: SyncableEvent, after: SyncableEvent): Promise<void> {
   const pendingFailure = after.calendarSyncError !== null;
-  if (!calendarRelevantFieldsChanged(before, after) && !pendingFailure) return;
+  const justCanceled = after.status === "Canceled" && before.status !== "Canceled";
+  if (!calendarRelevantFieldsChanged(before, after) && !pendingFailure && !justCanceled) return;
   await reconcileCalendarLinks(env, db, after, pendingFailure);
 }
 

@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useForm, useFieldArray } from "react-hook-form";
+import { useForm, useFieldArray, Controller, type FieldErrors } from "react-hook-form";
 import { api, ApiError } from "../lib/api";
 import type { Customer, EventContentItem, OrderDetail, EventRow, BillingInvoice } from "../lib/types";
 import StatusBadge from "../components/StatusBadge";
 import Modal from "../components/Modal";
 import CalendarSyncWarning from "../components/CalendarSyncWarning";
+import TimeInput from "../components/TimeInput";
 import { ORDER_STATUSES, ORDER_SOURCES, EVENT_TYPES, toInclVat, type OrderStatus } from "../../shared/constants";
 
 type EventFormRow = {
@@ -33,6 +34,35 @@ type OrderFormValues = {
   contactEmail: string;
   events: EventFormRow[];
 };
+
+const FIELD_LABELS: Record<string, string> = {
+  name: "name",
+  customerId: "customer",
+  date: "date",
+  time: "time",
+  transportMinutes: "transport time",
+  contentId: "content",
+  durationMinutes: "duration",
+  priceExclVat: "price",
+};
+
+/** "a number was entered" — an empty number input comes through as NaN. */
+const isNumber = (v: number) => !Number.isNaN(v) || "required";
+/** The "Select …" placeholder options have the value 0. */
+const isPicked = (v: number) => v > 0 || "required";
+
+/** Lists the fields the form refused, so a blocked save always says why. */
+function describeInvalid(errors: FieldErrors<OrderFormValues>): string {
+  const missing: string[] = [];
+  if (errors.name) missing.push("Order name");
+  if (errors.customerId) missing.push("Customer");
+  (errors.events ?? []).forEach?.((eventErrors, index) => {
+    if (!eventErrors) return;
+    const fields = Object.keys(eventErrors).filter((k) => k in FIELD_LABELS).map((k) => FIELD_LABELS[k]);
+    if (fields.length > 0) missing.push(`Event ${index + 1}: ${fields.join(", ")}`);
+  });
+  return missing.length > 0 ? `Please fill in: ${missing.join("; ")}` : "Please check the highlighted fields";
+}
 
 const emptyEvent: EventFormRow = {
   name: "",
@@ -67,7 +97,7 @@ export default function OrderFormPage() {
   const [pickerSaving, setPickerSaving] = useState(false);
   const [pickerError, setPickerError] = useState<string | null>(null);
 
-  const { register, control, handleSubmit, reset, watch } = useForm<OrderFormValues>({
+  const { register, control, handleSubmit, reset, watch, getValues, setValue } = useForm<OrderFormValues>({
     defaultValues: {
       customerId: 0,
       name: "",
@@ -83,6 +113,18 @@ export default function OrderFormPage() {
   const { fields, append, remove } = useFieldArray({ control, name: "events" });
   const watchedEvents = watch("events");
   const currentStatus = watch("status");
+  const orderName = watch("name");
+
+  // The order's first event takes the order's name by default. It follows the order
+  // name while typing, until someone gives the event a name of its own.
+  const previousOrderName = useRef("");
+  useEffect(() => {
+    const first = getValues("events.0");
+    if (first && !first.id && (first.name === "" || first.name === previousOrderName.current)) {
+      setValue("events.0.name", orderName);
+    }
+    previousOrderName.current = orderName;
+  }, [orderName, getValues, setValue]);
 
   function refreshOrder() {
     if (isNew) return;
@@ -235,7 +277,7 @@ export default function OrderFormPage() {
         )}
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <form onSubmit={handleSubmit(onSubmit, (errors) => setError(describeInvalid(errors)))}>
         <div className="card form-grid">
           <label>
             Order name *
@@ -243,7 +285,7 @@ export default function OrderFormPage() {
           </label>
           <label>
             Customer *
-            <select {...register("customerId", { required: true, valueAsNumber: true })}>
+            <select {...register("customerId", { required: true, valueAsNumber: true, validate: isPicked })}>
               <option value={0} disabled>
                 Select a customer
               </option>
@@ -298,7 +340,7 @@ export default function OrderFormPage() {
 
         <div className="page-header">
           <h2>Events</h2>
-          <button type="button" onClick={() => append(emptyEvent)}>
+          <button type="button" onClick={() => append({ ...emptyEvent, name: fields.length === 0 ? getValues("name") : "" })}>
             Add event
           </button>
         </div>
@@ -335,11 +377,16 @@ export default function OrderFormPage() {
                 </label>
                 <label>
                   Time *
-                  <input type="time" {...register(`events.${index}.time`, { required: true })} />
+                  <Controller
+                    control={control}
+                    name={`events.${index}.time`}
+                    rules={{ required: true }}
+                    render={({ field }) => <TimeInput ref={field.ref} value={field.value} onChange={field.onChange} onBlur={field.onBlur} />}
+                  />
                 </label>
                 <label>
                   Transport time (minutes) *
-                  <input type="number" min={0} {...register(`events.${index}.transportMinutes`, { required: true, valueAsNumber: true })} />
+                  <input type="number" min={0} {...register(`events.${index}.transportMinutes`, { required: true, valueAsNumber: true, validate: isNumber })} />
                 </label>
                 <label>
                   Event type *
@@ -353,7 +400,7 @@ export default function OrderFormPage() {
                 </label>
                 <label>
                   Content *
-                  <select {...register(`events.${index}.contentId`, { required: true, valueAsNumber: true })}>
+                  <select {...register(`events.${index}.contentId`, { required: true, valueAsNumber: true, validate: isPicked })}>
                     <option value={0} disabled>
                       Select content
                     </option>
@@ -366,7 +413,7 @@ export default function OrderFormPage() {
                 </label>
                 <label>
                   Duration (minutes) *
-                  <input type="number" min={1} {...register(`events.${index}.durationMinutes`, { required: true, valueAsNumber: true })} />
+                  <input type="number" min={1} {...register(`events.${index}.durationMinutes`, { required: true, valueAsNumber: true, validate: isNumber })} />
                 </label>
                 <label>
                   Venue
@@ -374,7 +421,7 @@ export default function OrderFormPage() {
                 </label>
                 <label>
                   Price excl. VAT *
-                  <input type="number" min={0} step="0.01" {...register(`events.${index}.priceExclVat`, { required: true, valueAsNumber: true })} />
+                  <input type="number" min={0} step="0.01" {...register(`events.${index}.priceExclVat`, { required: true, valueAsNumber: true, validate: isNumber })} />
                 </label>
                 <label>
                   Price incl. VAT (18%)
