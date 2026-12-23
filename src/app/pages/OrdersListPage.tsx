@@ -15,9 +15,35 @@ const SORT_LABELS: Record<SortOrder, string> = {
   created: "Recently created first",
 };
 
+/** Local date as YYYY-MM-DD, offset by a number of days. */
+function localIso(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const COMING_SOON_DAYS = 30;
+
+type View = "all" | "upcoming" | "toInvoice" | "awaitingPayment" | "canceled";
+
+/** Quick views. Every view but Canceled leaves canceled orders out. */
+const VIEWS: { id: View; label: string; matches: (o: OrderListItem) => boolean }[] = [
+  { id: "all", label: "All orders", matches: (o) => o.status !== "Canceled" },
+  {
+    id: "upcoming",
+    label: `Coming soon (${COMING_SOON_DAYS} days)`,
+    matches: (o) => o.status !== "Canceled" && !!o.nextEventDate && o.nextEventDate <= localIso(COMING_SOON_DAYS),
+  },
+  { id: "toInvoice", label: "To invoice", matches: (o) => o.status !== "Canceled" && !!o.eventStatusCounts["Complete"] },
+  { id: "awaitingPayment", label: "Awaiting payment", matches: (o) => o.status !== "Canceled" && !!o.eventStatusCounts["Invoice Sent"] },
+  { id: "canceled", label: "Canceled", matches: (o) => o.status === "Canceled" },
+];
+
 export default function OrdersListPage() {
   const [orders, setOrders] = useState<OrderListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<View>("all");
   const [statusFilter, setStatusFilter] = useState<OrderStatus | "All">("All");
   const [sourceFilter, setSourceFilter] = useState<OrderSource | "All">("All");
   const [customerFilter, setCustomerFilter] = useState<string>("All");
@@ -55,8 +81,8 @@ export default function OrdersListPage() {
   const customerNames = useMemo(() => Array.from(new Set(orders.map((o) => o.customerName))).sort(), [orders]);
 
   const filtered = useMemo(() => {
-    let rows = orders;
-    if (upcomingOnly) rows = rows.filter((o) => !!o.nextEventDate);
+    let rows = orders.filter(VIEWS.find((v) => v.id === view)!.matches);
+    if (upcomingOnly && view !== "upcoming") rows = rows.filter((o) => !!o.nextEventDate);
     if (statusFilter !== "All") rows = rows.filter((o) => o.status === statusFilter);
     if (sourceFilter !== "All") rows = rows.filter((o) => o.source === sourceFilter);
     if (customerFilter !== "All") rows = rows.filter((o) => o.customerName === customerFilter);
@@ -64,6 +90,8 @@ export default function OrdersListPage() {
       const needle = nameFilter.trim().toLowerCase();
       rows = rows.filter((o) => o.name.toLowerCase().includes(needle));
     }
+    // Coming soon always lists the soonest event first.
+    if (view === "upcoming") return [...rows].sort((a, b) => a.nextEventDate!.localeCompare(b.nextEventDate!));
     // The server returns orders newest-created first, which is the "created" order.
     if (sortOrder === "created") return rows;
     // By nearest event date; orders without events go last.
@@ -72,15 +100,23 @@ export default function OrdersListPage() {
       const cmp = a.nearestEventDate.localeCompare(b.nearestEventDate);
       return sortOrder === "newest" ? -cmp : cmp;
     });
-  }, [orders, statusFilter, sourceFilter, customerFilter, nameFilter, upcomingOnly, sortOrder]);
+  }, [orders, view, statusFilter, sourceFilter, customerFilter, nameFilter, upcomingOnly, sortOrder]);
+
+  const viewCounts = useMemo(() => Object.fromEntries(VIEWS.map((v) => [v.id, orders.filter(v.matches).length])) as Record<View, number>, [orders]);
+  const statusChoices = view === "canceled" ? [] : ORDER_STATUSES.filter((s) => s !== "Canceled");
+
+  function changeView(next: View) {
+    setView(next);
+    setStatusFilter("All");
+  }
 
   const activeFilterCount =
     (statusFilter !== "All" ? 1 : 0) +
     (sourceFilter !== "All" ? 1 : 0) +
     (customerFilter !== "All" ? 1 : 0) +
     (nameFilter.trim() ? 1 : 0) +
-    (upcomingOnly ? 1 : 0) +
-    (sortOrder !== "newest" ? 1 : 0);
+    (upcomingOnly && view !== "upcoming" ? 1 : 0) +
+    (sortOrder !== "newest" && view !== "upcoming" ? 1 : 0);
 
   return (
     <div>
@@ -91,11 +127,20 @@ export default function OrdersListPage() {
         </Link>
       </div>
 
+      <div className="status-chips view-tabs">
+        {VIEWS.map((v) => (
+          <button key={v.id} type="button" className={`status-chip ${view === v.id ? "active" : ""}`} onClick={() => changeView(v.id)}>
+            {v.label} ({viewCounts[v.id]})
+          </button>
+        ))}
+      </div>
+
       <button type="button" className="filters-toggle" onClick={() => setFiltersOpen((v) => !v)}>
         Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""} {filtersOpen ? "▲" : "▼"}
       </button>
 
       <div className={`filters-section ${filtersOpen ? "open" : ""}`}>
+        {statusChoices.length > 0 && (
         <div className="status-chips">
           <button
             type="button"
@@ -104,7 +149,7 @@ export default function OrdersListPage() {
           >
             All
           </button>
-          {ORDER_STATUSES.map((s) => (
+          {statusChoices.map((s) => (
             <button
               key={s}
               type="button"
@@ -115,8 +160,11 @@ export default function OrdersListPage() {
             </button>
           ))}
         </div>
+        )}
 
         <div className="filter-bar filter-row">
+          {view !== "upcoming" && (
+          <>
           <label className="toggle-row">
             <input type="checkbox" checked={upcomingOnly} onChange={(e) => setUpcomingOnly(e.target.checked)} />
             Upcoming only
@@ -131,6 +179,8 @@ export default function OrdersListPage() {
               ))}
             </select>
           </label>
+          </>
+          )}
           <label>
             Source
             <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value as OrderSource | "All")}>
